@@ -11,8 +11,11 @@ Usage:
 """
 import argparse
 import io
+import json
 import os
+import signal
 import sys
+import time
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -261,8 +264,11 @@ def unique_output(path):
     return candidate
 
 
-def compress_pdf(path, level):
-    """Returns (output_path or None, old_size, new_size, images_changed, images_total)."""
+def compress_pdf(path, level, progress=None):
+    """Returns (output_path or None, old_size, new_size, images_changed, images_total).
+
+    progress, if given, is called as progress(done, total) after every image.
+    """
     cfg = LEVELS[level]
     old_size = os.path.getsize(path)
     reader = PdfReader(path)
@@ -288,22 +294,25 @@ def compress_pdf(path, level):
         if isinstance(mask, IndirectObject):
             soft_masks.add(mask.idnum)
 
+    if progress:
+        progress(0, len(images))
     changed = 0
-    for idnum, obj in images.items():
+    for done, (idnum, obj) in enumerate(images.items(), 1):
         page_side = usage.get(idnum, longest_page)
         max_side = max(64, int(page_side / 72.0 * cfg["dpi"]))
         is_mask = idnum in soft_masks
         try:
-            if is_mask and "/Matte" in obj:
-                continue
             smask = resolve(obj.get("/SMask"))
-            if smask is not None and "/Matte" in smask:
-                continue
-            saved = recompress(obj, max_side, cfg["quality"], lossless_only=is_mask)
+            if (is_mask and "/Matte" in obj) or (smask is not None and "/Matte" in smask):
+                saved = 0
+            else:
+                saved = recompress(obj, max_side, cfg["quality"], lossless_only=is_mask)
             if saved > 0 and not is_mask:
                 changed += 1
         except Exception:
-            continue  # leave any image we cannot handle exactly as it was
+            pass  # leave any image we cannot handle exactly as it was
+        if progress:
+            progress(done, len(images))
 
     total = len([i for i in images if i not in soft_masks])
     if changed == 0:
@@ -314,27 +323,56 @@ def compress_pdf(path, level):
     except Exception:
         pass
     out_path = unique_output(path)
-    with open(out_path, "wb") as fh:
-        writer.write(fh)
-    new_size = os.path.getsize(out_path)
-    if new_size >= old_size * 0.98:
-        os.remove(out_path)
-        return None, old_size, old_size, 0, total
+    part_path = out_path + ".part"  # never leave a half-written PDF under the final name
+    try:
+        with open(part_path, "wb") as fh:
+            writer.write(fh)
+        new_size = os.path.getsize(part_path)
+        if new_size >= old_size * 0.98:
+            return None, old_size, old_size, 0, total
+        os.replace(part_path, out_path)
+    finally:
+        if os.path.exists(part_path):
+            os.remove(part_path)
     return out_path, old_size, new_size, changed, total
 
 
-def main():
-    parser = argparse.ArgumentParser(description="ضغط الصور داخل ملفات PDF")
-    parser.add_argument("--level", choices=sorted(LEVELS), default="medium")
-    parser.add_argument("files", nargs="+")
-    args = parser.parse_args()
+def run_json(files, level):
+    """Machine-readable mode for the app: one JSON object per line on stdout."""
 
+    def emit(**event):
+        sys.stdout.write(json.dumps(event) + "\n")
+        sys.stdout.flush()
+
+    for index, path in enumerate(files):
+        emit(event="start", index=index)
+        last = [0.0]
+
+        def progress(done, total, index=index, last=last):
+            now = time.time()
+            if done in (0, total) or now - last[0] >= 0.05:
+                last[0] = now
+                emit(event="progress", index=index, done=done, total=total)
+
+        try:
+            out, old, new, changed, total = compress_pdf(path, level, progress)
+        except Exception as exc:
+            emit(event="error", index=index, message=str(exc) or exc.__class__.__name__)
+            continue
+        if out is None:
+            emit(event="unchanged", index=index, size=old, reason="no_images" if total == 0 else "already_small")
+        else:
+            emit(event="done", index=index, out=out, old=old, new=new, changed=changed, total=total)
+    return 0
+
+
+def run_text(files, level):
     failures = 0
     lines = []
-    for path in args.files:
+    for path in files:
         name = os.path.basename(path)
         try:
-            out, old, new, changed, total = compress_pdf(path, args.level)
+            out, old, new, changed, total = compress_pdf(path, level)
         except Exception as exc:  # report and continue with the next file
             failures += 1
             lines.append("✗ %s\n   تعذّر الضغط: %s" % (name, exc))
@@ -349,7 +387,21 @@ def main():
                 % (name, human(old), human(new), round(saved), changed, total, os.path.basename(out))
             )
     print("\n\n".join(lines))
-    return 1 if failures == len(args.files) else 0
+    return 1 if failures == len(files) else 0
+
+
+def _stop(signum, frame):
+    raise SystemExit(143)  # unwinds through the finally blocks so no .part file is left
+
+
+def main():
+    parser = argparse.ArgumentParser(description="ضغط الصور داخل ملفات PDF")
+    parser.add_argument("--level", choices=sorted(LEVELS), default="medium")
+    parser.add_argument("--json", action="store_true", help="print progress as JSON lines (used by the app)")
+    parser.add_argument("files", nargs="+")
+    args = parser.parse_args()
+    signal.signal(signal.SIGTERM, _stop)
+    return (run_json if args.json else run_text)(args.files, args.level)
 
 
 if __name__ == "__main__":

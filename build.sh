@@ -1,5 +1,7 @@
 #!/bin/bash
-# Builds "ضغط PDF.app" from src/ into the project folder.
+# Builds "ضغط PDF.app" into the project folder:
+#   app/*.swift            -> the SwiftUI interface
+#   src/pdf_compress.py    -> the compression engine the interface runs
 # Usage: ./build.sh
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -7,7 +9,7 @@ cd "$(dirname "$0")"
 APP="ضغط PDF.app"
 PY=/usr/bin/python3
 
-# pypdf is vendored into the app so it runs on a Mac with no extra installs.
+# pypdf is copied into the app so it runs with no extra installs.
 if [ ! -d vendor/pypdf ]; then
   echo "Installing pypdf into vendor/ ..."
   "$PY" -m pip install --quiet --no-compile --target vendor -r requirements.txt
@@ -15,21 +17,26 @@ fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+BUNDLE="$WORK/$APP"
+RES="$BUNDLE/Contents/Resources"
+mkdir -p "$BUNDLE/Contents/MacOS" "$RES/lib"
 
-# osacompile reads Arabic text reliably only from UTF-16.
-iconv -f UTF-8 -t UTF-16 src/applet.applescript > "$WORK/applet.applescript"
-osacompile -o "$WORK/$APP" "$WORK/applet.applescript"
+echo "Compiling the interface ..."
+swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library \
+  app/*.swift -o "$BUNDLE/Contents/MacOS/PDFCompress"
 
-RES="$WORK/$APP/Contents/Resources"
+cp app/Info.plist "$BUNDLE/Contents/Info.plist"
 cp src/pdf_compress.py "$RES/"
-mkdir "$RES/lib"
 cp -R vendor/pypdf "$RES/lib/pypdf"
 cp vendor/typing_extensions.py "$RES/lib/"
 find "$RES/lib" -name __pycache__ -prune -exec rm -rf {} +
 
-codesign --force --deep -s - "$WORK/$APP" 2>/dev/null
-codesign -v "$WORK/$APP"
+"$PY" -B tools/make_icon.py "$WORK/AppIcon.iconset"
+iconutil -c icns "$WORK/AppIcon.iconset" -o "$RES/AppIcon.icns"
+
+codesign --force --deep -s - "$BUNDLE" 2>/dev/null
+codesign -v "$BUNDLE"
 
 rm -rf "./$APP"
-mv "$WORK/$APP" "./$APP"
+mv "$BUNDLE" "./$APP"
 echo "Built: $PWD/$APP"
