@@ -158,7 +158,16 @@ enum Snapshot {
         toPDF.jobOutputs = [OutputFile(url: output("خطة التسويق.pdf"), size: 640_000), OutputFile(url: output("Pitch Deck.pdf"), size: 5_200_000)]
         toPDF.phase = .done
 
+        let fromImages = AppModel()
+        fromImages.items = [file("IMG_2041.heic", 2.8), file("IMG_2042.heic", 3.1), file("شعار المتجر.png", 0.2), file("scan-page-3.jpg", 1.4)]
+        fromImages.choose(.fromImages)
+
+        let toImages = AppModel()
+        toImages.items = single
+        toImages.choose(.toImages)
+
         return [
+            ("14-from-images", fromImages), ("15-to-images", toImages),
             ("12-to-word", toWord), ("13-to-pdf-done", toPDF),
             ("01-home", home), ("02-home-files", pending), ("03-compress", compress), ("04-merge", merge),
             ("05-split", split), ("06-pages", pages), ("07-working", working), ("08-compress-done", done),

@@ -7,6 +7,7 @@
     engine.py split --mode each|every|ranges [--every 2] [--ranges "1-3,5"] a.pdf
     engine.py pages --keep "1,3r90,4" a.pdf
     engine.py office --to pdf|docx a.docx b.pptx      (needs LibreOffice installed)
+    engine.py images a.jpg b.png c.heic               (one PDF, one image per page)
 
 compress reports per file:  start / progress / done / unchanged / error  (each with "index").
 The other tools report:     progress {done,total}  then  result {outputs,[folder],[ranges],[failed]}  or  error {message}.
@@ -18,6 +19,7 @@ import sys
 import time
 
 import pdf_compress
+import pdf_images
 import pdf_office
 import pdf_pages
 
@@ -68,6 +70,9 @@ def main():
     p.add_argument("--to", choices=["pdf", "docx"], required=True)
     p.add_argument("files", nargs="+")
 
+    p = tools.add_parser("images")
+    p.add_argument("files", nargs="+")
+
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, _stop)
 
@@ -82,6 +87,8 @@ def main():
             emit(event="result", outputs=outputs, folder=folder, ranges=[list(r) for r in ranges])
         elif args.tool == "pages":
             emit(event="result", outputs=[pdf_pages.organize(args.file, args.keep, throttled_progress())])
+        elif args.tool == "images":
+            emit(event="result", outputs=[pdf_images.images_to_pdf(args.files, throttled_progress())])
         elif args.tool == "office":
             outputs, failed = pdf_office.convert(args.files, args.to, throttled_progress())
             emit(event="result", outputs=outputs, failed=failed)

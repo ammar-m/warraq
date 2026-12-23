@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 // MARK: - Tools
 
 enum Tool: String, CaseIterable, Identifiable {
-    case compress, merge, split, pages, toPDF, toWord
+    case compress, merge, split, pages, toPDF, toWord, fromImages, toImages
 
     var id: String { rawValue }
 
@@ -18,6 +18,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .pages: return "حذف صفحات"
         case .toPDF: return "من Word إلى PDF"
         case .toWord: return "من PDF إلى Word"
+        case .fromImages: return "من صور إلى PDF"
+        case .toImages: return "من PDF إلى صور"
         }
     }
 
@@ -29,6 +31,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .pages: return "احذف أو دوّر صفحات"
         case .toPDF: return "وكذلك PowerPoint وExcel"
         case .toWord: return "نص قابل للتعديل"
+        case .fromImages: return "اجمع صورك في ملف واحد"
+        case .toImages: return "صورة لكل صفحة"
         }
     }
 
@@ -40,6 +44,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .pages: return "trash"
         case .toPDF: return "doc.text.fill"
         case .toWord: return "textformat"
+        case .fromImages: return "photo.on.rectangle.angled"
+        case .toImages: return "photo.fill"
         }
     }
 
@@ -51,6 +57,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .pages: return "حذف وتدوير الصفحات"
         case .toPDF: return "تحويل إلى PDF"
         case .toWord: return "تحويل إلى Word"
+        case .fromImages: return "تحويل صور إلى PDF"
+        case .toImages: return "تحويل PDF إلى صور"
         }
     }
 
@@ -60,7 +68,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .merge: return "جاري الدمج"
         case .split: return "جاري التقسيم"
         case .pages: return "جاري الحفظ"
-        case .toPDF, .toWord: return "جاري التحويل"
+        case .toPDF, .toWord, .fromImages, .toImages: return "جاري التحويل"
         }
     }
 
@@ -70,17 +78,25 @@ enum Tool: String, CaseIterable, Identifiable {
         case .merge: return "تم الدمج"
         case .split: return "تم التقسيم"
         case .pages: return "تم الحفظ"
-        case .toPDF, .toWord: return "تم التحويل"
+        case .toPDF, .toWord, .fromImages, .toImages: return "تم التحويل"
         }
     }
 
     /// Whether the tool works on several files at once.
-    var multiple: Bool { self != .split && self != .pages }
+    var multiple: Bool { self != .split && self != .pages && self != .toImages }
     var minimumFiles: Int { self == .merge ? 2 : 1 }
+    /// The order of the files matters, so the list shows numbers and arrows.
+    var ordered: Bool { self == .merge || self == .fromImages }
+    /// Tools that open their single file to count and preview its pages.
+    var readsPages: Bool { self == .split || self == .pages || self == .toImages }
 
     /// Lower-case file extensions the tool accepts.
     var extensions: [String] {
-        self == .toPDF ? ["docx", "doc", "rtf", "odt", "pptx", "ppt", "xlsx", "xls"] : ["pdf"]
+        switch self {
+        case .toPDF: return ["docx", "doc", "rtf", "odt", "pptx", "ppt", "xlsx", "xls"]
+        case .fromImages: return ["jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "webp", "bmp", "gif"]
+        default: return ["pdf"]
+        }
     }
 
     static let allExtensions = Set(Tool.allCases.flatMap(\.extensions))
@@ -90,6 +106,7 @@ enum Tool: String, CaseIterable, Identifiable {
 
     var dropHint: String {
         if self == .toPDF { return "اسحب ملفات Word وأفلتها هنا" }
+        if self == .fromImages { return "اسحب الصور وأفلتها هنا" }
         return multiple ? "اسحب ملفات PDF وأفلتها هنا" : "اسحب ملف PDF وأفلته هنا"
     }
 }
@@ -221,6 +238,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     @Published var rotations: [Int: Int] = [:]
     /// Page count of the file being split or edited.
     @Published var pageCount = 0
+    /// Resolution of the exported images (PDF -> images).
+    @Published var imageDPI = 150
 
     // Result of merge / split / pages
     @Published var jobDone = 0
@@ -271,11 +290,16 @@ final class AppModel: ObservableObject, @unchecked Sendable {
             return "يكتب الملف الجديد…"
         case .toPDF, .toWord:
             return items.count > 1 ? "ملف \(min(jobDone + 1, items.count)) من \(items.count)" : "يحوّل الملف…"
+        case .fromImages:
+            return jobDone < items.count ? "صورة \(jobDone + 1) من \(items.count)" : "يكتب الملف الجديد…"
+        case .toImages:
+            return jobTotal > 0 ? "صفحة \(min(jobDone + 1, jobTotal)) من \(jobTotal)" : "يقرأ الملف…"
         }
     }
 
     var workingTitle: String {
         if tool == .merge { return filesText(items.count) }
+        if tool == .fromImages { return imagesText(items.count) }
         if tool.needsLibreOffice, items.indices.contains(jobDone) { return items[jobDone].title }
         return currentItem?.title ?? ""
     }
@@ -320,8 +344,10 @@ final class AppModel: ObservableObject, @unchecked Sendable {
             return tool == .merge ? "أضف ملفاً ثانياً على الأقل" : "أضف ملفاً"
         }
         switch tool {
-        case .compress, .merge:
+        case .compress, .merge, .fromImages:
             return nil
+        case .toImages:
+            return pageCount == 0 ? "تعذّر قراءة الملف" : nil
         case .toPDF, .toWord:
             return libreOfficeInstalled ? nil : "يحتاج برنامج LibreOffice المجاني مثبّتاً على الجهاز"
         case .split:
@@ -347,6 +373,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         case .split: return "قسّم الملف"
         case .toPDF: return "حوّل إلى PDF"
         case .toWord: return "حوّل إلى Word"
+        case .fromImages: return "اجمع " + imagesText(items.count) + " في PDF"
+        case .toImages: return pageCount > 0 ? "حوّل " + pagesText(pageCount) + " إلى صور" : "حوّل إلى صور"
         case .pages:
             if removedPages.isEmpty { return rotatedCount > 0 ? "احفظ التدوير" : "احفظ التعديلات" }
             return "احذف " + pagesText(removedPages.count) + " واحفظ"
@@ -429,7 +457,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         }
         guard !fresh.isEmpty else {
             if found.isEmpty {
-                flash(phase == .home ? "نوع الملف غير مدعوم" : (tool == .toPDF ? "هذي الأداة تقبل ملفات Word وPowerPoint وExcel" : "هذي الأداة تقبل ملفات PDF فقط"))
+                let wanted = tool == .toPDF ? "ملفات Word وPowerPoint وExcel" : (tool == .fromImages ? "الصور" : "ملفات PDF فقط")
+                flash(phase == .home ? "نوع الملف غير مدعوم" : "هذي الأداة تقبل " + wanted)
             }
             return
         }
@@ -506,7 +535,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         removedPages = []
         rotations = [:]
         pageCount = 0
-        guard tool == .split || tool == .pages, let url = items.first?.url else { return }
+        guard tool.readsPages, let url = items.first?.url else { return }
         guard let opened = PDFDocument(url: url) else { return }
         if opened.isLocked && !opened.unlock(withPassword: "") { return }
         document = opened
@@ -554,6 +583,10 @@ final class AppModel: ObservableObject, @unchecked Sendable {
 
     func start() {
         guard phase == .setup, blocker == nil, process == nil else { return }
+        if tool == .toImages {
+            exportImages()
+            return
+        }
         guard let script = Bundle.main.url(forResource: "engine", withExtension: "py") else {
             flash("محرك التطبيق ناقص")
             return
@@ -572,6 +605,10 @@ final class AppModel: ObservableObject, @unchecked Sendable {
             arguments += ["office", "--to", "pdf"] + items.map(\.url.path)
         case .toWord:
             arguments += ["office", "--to", "docx"] + items.map(\.url.path)
+        case .fromImages:
+            arguments += ["images"] + items.map(\.url.path)
+        case .toImages:
+            return
         }
 
         cancelled = false
@@ -621,9 +658,95 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     }
 
     func cancel() {
-        guard let task = process, task.isRunning else { return }
         cancelled = true
-        task.terminate()
+        if let task = process, task.isRunning { task.terminate() }
+    }
+
+    // MARK: PDF -> images (done here with PDFKit; the Python engine cannot draw pages)
+
+    private func exportImages() {
+        guard let source = items.first?.url, let document else { return }
+        let dpi = imageDPI
+        let count = document.pageCount
+        let stem = source.deletingPathExtension().lastPathComponent
+        var folder = source.deletingLastPathComponent().appendingPathComponent(stem + "-صور", isDirectory: true)
+        var attempt = 2
+        while FileManager.default.fileExists(atPath: folder.path) {
+            folder = source.deletingLastPathComponent().appendingPathComponent("\(stem)-صور-\(attempt)", isDirectory: true)
+            attempt += 1
+        }
+
+        cancelled = false
+        withAnimation(Theme.screenSpring) {
+            resetStates()
+            jobTotal = count
+            phase = .working
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            var written: [URL] = []
+            var failure: String?
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+                let digits = String(count).count
+                for index in 0..<count {
+                    if self.cancelled { break }
+                    try autoreleasepool {
+                        guard let page = document.page(at: index), let data = Self.jpeg(of: page, dpi: dpi) else {
+                            throw CocoaError(.fileWriteUnknown)
+                        }
+                        let number = String(repeating: "0", count: max(0, digits - String(index + 1).count)) + String(index + 1)
+                        let file = folder.appendingPathComponent("\(stem)-\(number).jpg")
+                        try data.write(to: file, options: .atomic)
+                        written.append(file)
+                    }
+                    DispatchQueue.main.async {
+                        withAnimation(.easeOut(duration: 0.3)) { self.jobDone = index + 1 }
+                    }
+                }
+            } catch {
+                failure = "تعذّر حفظ الصور"
+            }
+            let wasCancelled = self.cancelled
+            if wasCancelled || failure != nil {
+                // Leave nothing half-done behind.
+                for file in written { try? FileManager.default.removeItem(at: file) }
+                try? FileManager.default.removeItem(at: folder)
+                written = []
+            }
+            let outputs = written.map { OutputFile(url: $0, size: fileSize($0)) }
+            DispatchQueue.main.async {
+                withAnimation(Theme.screenSpring) {
+                    self.jobOutputs = outputs
+                    self.jobFolder = outputs.isEmpty ? nil : folder
+                    if outputs.isEmpty { self.jobError = wasCancelled ? "ألغيت العملية" : (failure ?? "تعذّر حفظ الصور") }
+                    self.phase = .done
+                }
+            }
+        }
+    }
+
+    /// Draws one page on white paper at the given resolution and returns it as a JPEG.
+    private static func jpeg(of page: PDFPage, dpi: Int) -> Data? {
+        let bounds = page.bounds(for: .cropBox)
+        let sideways = page.rotation % 180 != 0
+        let points = sideways ? CGSize(width: bounds.height, height: bounds.width) : bounds.size
+        var scale = CGFloat(dpi) / 72
+        scale = min(scale, 7000 / max(points.width, points.height, 1))  // keep huge pages within reason
+        let width = max(1, Int((points.width * scale).rounded()))
+        let height = max(1, Int((points.height * scale).rounded()))
+        guard let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ), let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
+        let picture = page.thumbnail(of: CGSize(width: width, height: height), for: .cropBox)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        NSColor.white.setFill()
+        NSRect(x: 0, y: 0, width: width, height: height).fill()
+        picture.draw(in: NSRect(x: 0, y: 0, width: width, height: height))
+        NSGraphicsContext.restoreGraphicsState()
+        return bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.9])
     }
 
     private func consume(_ chunk: Data) {

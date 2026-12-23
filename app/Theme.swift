@@ -69,6 +69,16 @@ func pagesText(_ count: Int) -> String {
     }
 }
 
+/// Arabic plural for a number of images.
+func imagesText(_ count: Int) -> String {
+    switch count {
+    case 1: return "صورة واحدة"
+    case 2: return "صورتين"
+    case 3...10: return "\(count) صور"
+    default: return "\(count) صورة"
+    }
+}
+
 // MARK: - Buttons
 
 struct AccentButtonStyle: ButtonStyle {

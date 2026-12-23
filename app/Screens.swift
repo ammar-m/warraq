@@ -107,7 +107,7 @@ struct HomeScreen: View {
                 subtitle: model.items.isEmpty ? "اختر الأداة، أو اسحب ملفاتك أول" : "اختر وش تسوي بالملفات",
                 symbol: "doc.fill"
             )
-            LazyVGrid(columns: columns, spacing: 12) {
+            LazyVGrid(columns: columns, spacing: 10) {
                 ForEach(Tool.allCases) { tool in
                     ToolCard(tool: tool, dimmed: !model.items.isEmpty && !model.items.contains { tool.extensions.contains($0.fileExtension) }) {
                         model.choose(tool)
@@ -129,10 +129,12 @@ struct ToolCard: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                IconTile(symbol: tool.symbol, size: 44)
-                VStack(alignment: .leading, spacing: 3) {
+                IconTile(symbol: tool.symbol, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
                     Text(tool.title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                         .foregroundStyle(Theme.text)
                     Text(tool.subtitle)
                         .font(.system(size: 11.5))
@@ -142,8 +144,8 @@ struct ToolCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 76)
+            .padding(.horizontal, 12)
+            .frame(height: 66)
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -177,24 +179,30 @@ struct HomeDropArea: View {
                 .animation(.linear(duration: targeted ? 0.7 : 2.4).repeatForever(autoreverses: false), value: marching)
 
             if model.items.isEmpty {
-                VStack(spacing: 12) {
+                HStack(spacing: 4) {
                     DocStack(targeted: targeted)
-                        .scaleEffect(0.78)
-                        .frame(height: 128)
-                    Text(targeted ? "أفلتها الحين" : "اسحب ملفاتك وأفلتها هنا")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                    Button("اختر ملفات") { model.pickFiles() }
-                        .buttonStyle(SoftButtonStyle())
+                        .scaleEffect(0.62)
+                        .frame(width: 150, height: 120)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(targeted ? "أفلتها الحين" : "اسحب ملفاتك وأفلتها هنا")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                        Text("ملفات PDF أو Word أو صور")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(Theme.subtle)
+                        Button("اختر ملفات") { model.pickFiles() }
+                            .buttonStyle(SoftButtonStyle())
+                    }
+                    Spacer(minLength: 0)
                 }
-                .padding(.vertical, 16)
+                .padding(.horizontal, 14)
             } else {
-                VStack(spacing: 10) {
+                VStack(spacing: 7) {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 34))
+                        .font(.system(size: 30))
                         .foregroundStyle(.white, Theme.success)
                     Text(filesText(model.items.count) + " جاهزة")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Theme.text)
                     Text(model.items.map(\.title).prefix(3).joined(separator: "، ") + (model.items.count > 3 ? "…" : ""))
                         .font(.system(size: 12.5))
@@ -210,7 +218,7 @@ struct HomeDropArea: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.subtle)
                 }
-                .padding(.vertical, 16)
+                .padding(.vertical, 10)
             }
         }
         .frame(maxHeight: .infinity)
@@ -356,6 +364,25 @@ struct SetupScreen: View {
                     Text("الملفات تندمج بالترتيب اللي فوق. استخدم الأسهم لتغييره.")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.subtle)
+                case .fromImages:
+                    FilesCard(model: model, ordered: true)
+                    Text("كل صورة تصير صفحة، بالترتيب اللي فوق، وبجودتها الأصلية.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.subtle)
+                case .toImages:
+                    SingleFileCard(model: model)
+                    OptionGroup(title: "دقة الصور") {
+                        ChoiceCards(
+                            choices: [
+                                Choice(id: "100", symbol: "iphone", title: "خفيفة", subtitle: "للجوال والمشاركة", detail: "100 dpi"),
+                                Choice(id: "150", symbol: "desktopcomputer", title: "عادية", subtitle: "للعرض على الشاشة", detail: "150 dpi"),
+                                Choice(id: "300", symbol: "printer", title: "عالية", subtitle: "للطباعة", detail: "300 dpi"),
+                            ],
+                            selection: Binding(get: { "\(model.imageDPI)" }, set: { model.imageDPI = Int($0) ?? 150 })
+                        )
+                    }
+                    InfoLine(text: "كل صفحة تطلع صورة JPG في مجلد جديد بجانب الملف.")
+                    Spacer(minLength: 0)
                 case .split:
                     SingleFileCard(model: model)
                     SplitOptions(model: model)
@@ -390,6 +417,7 @@ struct SetupScreen: View {
     private var subtitle: String {
         if model.items.isEmpty { return model.tool.subtitle }
         let size = sizeText(model.items.map(\.size).reduce(0, +))
+        if model.tool == .fromImages { return imagesText(model.items.count) + " · " + size }
         if model.tool.multiple { return filesText(model.items.count) + " · " + size }
         return model.pageCount > 0 ? pagesText(model.pageCount) + " · " + size : size
     }
@@ -441,7 +469,7 @@ struct FilesCard: View {
 
     var body: some View {
         let count = model.items.count
-        let visibleRows = ordered ? 5 : 3
+        let visibleRows = ordered ? 6 : 3
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 0) {
@@ -469,7 +497,7 @@ struct FilesCard: View {
                         .foregroundStyle(Theme.accentA)
                         .frame(width: 30, height: 30)
                         .background(Circle().fill(Theme.accentA.opacity(0.12)))
-                    Text("أضف ملفات أو اسحبها هنا")
+                    Text(model.tool == .fromImages ? "أضف صوراً أو اسحبها هنا" : "أضف ملفات أو اسحبها هنا")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Theme.subtle)
                 }
@@ -1176,6 +1204,8 @@ struct JobDoneScreen: View {
             return "حذفت " + pagesText(model.removedPages.count)
         case .toPDF: return "حوّلت " + filesText(model.jobOutputs.count) + " إلى PDF"
         case .toWord: return "حوّلت " + filesText(model.jobOutputs.count) + " إلى Word"
+        case .fromImages: return "جمعت " + imagesText(model.items.count) + " في ملف PDF"
+        case .toImages: return "طلعت " + imagesText(model.jobOutputs.count)
         case .compress: return ""
         }
     }
