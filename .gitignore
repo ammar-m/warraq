@@ -1,0 +1,9 @@
+# Build output (run ./build.sh to recreate)
+*.app/
+# Downloaded dependency (build.sh installs it from requirements.txt)
+vendor/
+# Personal documents used for trying the tool
+*.pdf
+__pycache__/
+*.pyc
+.DS_Store
