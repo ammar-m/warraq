@@ -82,32 +82,99 @@ enum Snapshot {
         func output(_ name: String) -> URL {
             URL(fileURLWithPath: "/Users/example/Documents/" + name)
         }
+        let three = [file("عرض المشروع النهائي.pdf", 18.6), file("Brand Guidelines 2026.pdf", 42.3), file("فاتورة ديسمبر.pdf", 0.4)]
 
-        let empty = AppModel()
+        let home = AppModel()
 
-        let ready = AppModel()
-        ready.items = [file("عرض المشروع النهائي.pdf", 18.6), file("Brand Guidelines 2026.pdf", 42.3), file("فاتورة ديسمبر.pdf", 0.4)]
-        ready.phase = .ready
+        let pending = AppModel()
+        pending.items = three
+
+        let compress = AppModel()
+        compress.items = three
+        compress.choose(.compress)
+
+        let merge = AppModel()
+        merge.items = three
+        merge.choose(.merge)
+
+        // A real 12-page file so the split and page screens show true page counts and previews.
+        let sample = samplePDF(pages: 12)
+        let single = [PDFItem(url: sample, size: fileSize(sample))]
+
+        let split = AppModel()
+        split.items = single
+        split.choose(.split)
+        split.splitMode = .ranges
+        split.splitRanges = "1-3, 5, 8-12"
+
+        let pages = AppModel()
+        pages.items = single
+        pages.choose(.pages)
+        pages.removedPages = [2, 7]
+        pages.rotations = [4: 90]
 
         let working = AppModel()
-        working.items = ready.items
+        working.items = three
+        working.tool = .compress
         working.items[0].state = .done(out: output("عرض المشروع النهائي-مضغوط.pdf"), old: 19_503_513, new: 1_258_291, changed: 14, total: 15)
         working.items[1].state = .working(done: 22, total: 61)
         working.phase = .working
 
         let done = AppModel()
-        done.items = ready.items
+        done.items = three
+        done.tool = .compress
         done.items[0].state = .done(out: output("عرض المشروع النهائي-مضغوط.pdf"), old: 19_503_513, new: 1_258_291, changed: 14, total: 15)
         done.items[1].state = .done(out: output("Brand Guidelines 2026-مضغوط.pdf"), old: 44_354_764, new: 6_920_601, changed: 58, total: 61)
         done.items[2].state = .unchanged(size: 419_430, noImages: true)
         done.phase = .done
 
-        let nothing = AppModel()
-        nothing.items = [file("كتاب محمي.pdf", 3.2), file("فاتورة ديسمبر.pdf", 0.4)]
-        nothing.items[0].state = .failed("الملف محمي بكلمة سر")
-        nothing.items[1].state = .unchanged(size: 419_430, noImages: true)
-        nothing.phase = .done
+        let merged = AppModel()
+        merged.items = three
+        merged.tool = .merge
+        merged.jobOutputs = [OutputFile(url: output("عرض المشروع النهائي-مدموج.pdf"), size: 64_300_000)]
+        merged.phase = .done
 
-        return [("1-empty", empty), ("2-ready", ready), ("3-working", working), ("4-done", done), ("5-nothing", nothing)]
+        let splitDone = AppModel()
+        splitDone.items = single
+        splitDone.tool = .split
+        splitDone.jobFolder = output("العقد-تقسيم")
+        splitDone.jobOutputs = [("العقد-جزء 1.pdf", 1...3), ("العقد-جزء 2.pdf", 5...5), ("العقد-جزء 3.pdf", 8...12)]
+            .map { OutputFile(url: output($0.0), size: 380_000, pages: $0.1) }
+        splitDone.phase = .done
+
+        let failed = AppModel()
+        failed.items = single
+        failed.tool = .split
+        failed.jobError = "النطاق «\u{2066}14-20\u{2069}» خارج صفحات الملف (الملف فيه 12 صفحة)"
+        failed.phase = .done
+
+        return [
+            ("01-home", home), ("02-home-files", pending), ("03-compress", compress), ("04-merge", merge),
+            ("05-split", split), ("06-pages", pages), ("07-working", working), ("08-compress-done", done),
+            ("09-merge-done", merged), ("10-split-done", splitDone), ("11-failed", failed),
+        ]
+    }
+
+    /// Writes a small numbered PDF to the temporary folder for the snapshots.
+    private static func samplePDF(pages: Int) -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("العقد.pdf")
+        var box = CGRect(x: 0, y: 0, width: 595, height: 842)
+        guard let context = CGContext(url as CFURL, mediaBox: &box, nil) else { return url }
+        for page in 1...pages {
+            context.beginPDFPage(nil)
+            context.setFillColor(NSColor(hex: 0xEE4238).cgColor)
+            context.fill(CGRect(x: 60, y: 700, width: 475, height: 60))
+            context.setFillColor(NSColor(white: 0.82, alpha: 1).cgColor)
+            for line in 0..<9 {
+                context.fill(CGRect(x: 60, y: 620 - line * 42, width: line % 3 == 2 ? 300 : 475, height: 16))
+            }
+            let text = NSAttributedString(string: "\(page)", attributes: [.font: NSFont.boldSystemFont(ofSize: 150), .foregroundColor: NSColor(white: 0.25, alpha: 1)])
+            let line = CTLineCreateWithAttributedString(text)
+            context.textPosition = CGPoint(x: 230, y: 90)
+            CTLineDraw(line, context)
+            context.endPDFPage()
+        }
+        context.closePDF()
+        return url
     }
 }

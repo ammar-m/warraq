@@ -59,12 +59,32 @@ func filesText(_ count: Int) -> String {
     }
 }
 
+/// Arabic plural for a number of pages.
+func pagesText(_ count: Int) -> String {
+    switch count {
+    case 1: return "صفحة واحدة"
+    case 2: return "صفحتين"
+    case 3...10: return "\(count) صفحات"
+    default: return "\(count) صفحة"
+    }
+}
+
 // MARK: - Buttons
 
 struct AccentButtonStyle: ButtonStyle {
     var wide = false
 
     func makeBody(configuration: Configuration) -> some View {
+        AccentButtonBody(configuration: configuration, wide: wide)
+    }
+}
+
+private struct AccentButtonBody: View {
+    let configuration: ButtonStyle.Configuration
+    var wide: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
         configuration.label
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(.white)
@@ -79,6 +99,8 @@ struct AccentButtonStyle: ButtonStyle {
             )
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Theme.quickSpring, value: configuration.isPressed)
+            .saturation(isEnabled ? 1 : 0.15)
+            .opacity(isEnabled ? 1 : 0.45)
             .contentShape(Rectangle())
     }
 }
@@ -209,18 +231,29 @@ struct PDFBadge: View {
 struct Header: View {
     var title: String
     var subtitle: String
+    var symbol = "doc.fill"
+    /// When set, a back button is shown before the title.
+    var back: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Theme.accent)
-                .frame(width: 42, height: 42)
-                .overlay(
-                    Image(systemName: "arrow.down.right.and.arrow.up.left")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(.white)
-                )
-                .shadow(color: Theme.accentA.opacity(0.3), radius: 8, y: 4)
+            if let back {
+                Button(action: back) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Theme.text)
+                        .frame(width: 42, height: 42)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.stroke))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .help("رجوع للرئيسية")
+                .accessibilityLabel("رجوع للرئيسية")
+            } else {
+                IconTile(symbol: symbol)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 21, weight: .bold))
@@ -228,8 +261,88 @@ struct Header: View {
                 Text(subtitle)
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.subtle)
+                    .lineLimit(1)
             }
             Spacer(minLength: 0)
+            if back != nil { IconTile(symbol: symbol) }
+        }
+    }
+}
+
+struct IconTile: View {
+    var symbol: String
+    var size: CGFloat = 42
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.29, style: .continuous)
+            .fill(Theme.accent)
+            .frame(width: size, height: size)
+            .overlay(
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.4, weight: .bold))
+                    .foregroundStyle(.white)
+            )
+            .shadow(color: Theme.accentA.opacity(0.3), radius: 8, y: 4)
+    }
+}
+
+/// A row of selectable cards (compression level, split mode, ...).
+struct ChoiceCards: View {
+    var choices: [Choice]
+    @Binding var selection: String
+    var height: CGFloat = 116
+    @Namespace private var highlight
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(choices) { choice in
+                let selected = choice.id == selection
+                Button {
+                    withAnimation(Theme.quickSpring) { selection = choice.id }
+                } label: {
+                    VStack(spacing: 5) {
+                        Image(systemName: choice.symbol)
+                            .font(.system(size: 21, weight: .medium))
+                            .foregroundStyle(selected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.subtle))
+                            .frame(height: 27)
+                            .scaleEffect(selected ? 1.12 : 1)
+                        Text(choice.title)
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(1)
+                        Text(choice.subtitle)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Theme.subtle)
+                            .lineLimit(1)
+                        if let detail = choice.detail {
+                            Text(detail)
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundStyle(selected ? Theme.accentA : Theme.subtle)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Theme.stroke.opacity(0.45)))
+                                .environment(\.layoutDirection, .leftToRight)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: height)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.stroke))
+                    .overlay {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(Theme.accentA.opacity(0.07))
+                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.accent, lineWidth: 2))
+                                .matchedGeometryEffect(id: "selected", in: highlight)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(choice.title + "، " + choice.subtitle)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
         }
     }
 }

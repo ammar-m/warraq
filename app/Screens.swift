@@ -18,17 +18,21 @@ struct RootView: View {
             BackgroundGlow()
 
             switch model.phase {
-            case .empty:
-                EmptyScreen(model: model, targeted: dropTargeted).padding(24).transition(screenChange)
-            case .ready:
-                ReadyScreen(model: model).padding(24).transition(screenChange)
+            case .home:
+                HomeScreen(model: model, targeted: dropTargeted).padding(24).transition(screenChange)
+            case .setup:
+                SetupScreen(model: model, targeted: dropTargeted).padding(24).transition(screenChange)
             case .working:
                 WorkingScreen(model: model).padding(24).transition(screenChange)
             case .done:
-                DoneScreen(model: model).padding(24).transition(screenChange)
+                if model.tool == .compress {
+                    CompressDoneScreen(model: model).padding(24).transition(screenChange)
+                } else {
+                    JobDoneScreen(model: model).padding(24).transition(screenChange)
+                }
             }
 
-            if dropTargeted && model.phase != .empty && model.phase != .working {
+            if dropTargeted && showsDropOverlay {
                 DropOverlay().transition(.opacity)
             }
 
@@ -57,6 +61,15 @@ struct RootView: View {
         }
         .onOpenURL { model.add([$0]) }
     }
+
+    /// The home screen and empty tool screens have their own drop zone that reacts instead.
+    private var showsDropOverlay: Bool {
+        switch model.phase {
+        case .home, .working: return false
+        case .setup: return !model.items.isEmpty
+        case .done: return true
+        }
+    }
 }
 
 struct DropOverlay: View {
@@ -79,43 +92,131 @@ struct DropOverlay: View {
     }
 }
 
-// MARK: - 1. Empty: drop zone
+// MARK: - 1. Home: pick a tool
 
-struct EmptyScreen: View {
+struct HomeScreen: View {
     @ObservedObject var model: AppModel
     var targeted: Bool
 
+    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+
     var body: some View {
-        VStack(spacing: 22) {
-            Header(title: "ضغط PDF", subtitle: "صغّر حجم ملفاتك وخلّ جودتها واضحة")
-            DropZone(targeted: targeted) { model.pickFiles() }
-            HStack(spacing: 8) {
-                Chip(symbol: "lock.fill", text: "كل شيء على جهازك")
-                Chip(symbol: "textformat", text: "النص يبقى نصاً")
-                Chip(symbol: "doc.on.doc.fill", text: "الأصل ما ينلمس")
+        VStack(spacing: 16) {
+            Header(
+                title: "أدوات PDF",
+                subtitle: model.items.isEmpty ? "اختر الأداة، أو اسحب ملفاتك أول" : "اختر وش تسوي بالملفات",
+                symbol: "doc.fill"
+            )
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(Tool.allCases) { tool in
+                    ToolCard(tool: tool) { model.choose(tool) }
+                }
             }
+            HomeDropArea(model: model, targeted: targeted)
         }
     }
 }
 
-struct Chip: View {
-    var symbol: String
-    var text: String
+struct ToolCard: View {
+    var tool: Tool
+    var action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Theme.accentA)
-            Text(text).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.subtle).lineLimit(1)
+        Button(action: action) {
+            HStack(spacing: 12) {
+                IconTile(symbol: tool.symbol, size: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tool.title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                    Text(tool.subtitle)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.subtle)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 76)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(hovering ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.stroke), lineWidth: hovering ? 2 : 1)
+            )
+            .shadow(color: .black.opacity(hovering ? 0.10 : 0), radius: 14, y: 8)
+            .scaleEffect(hovering ? 1.025 : 1)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 32)
-        .background(Capsule().fill(Theme.card.opacity(0.75)))
-        .overlay(Capsule().strokeBorder(Theme.stroke.opacity(0.8)))
+        .buttonStyle(.plain)
+        .onHover { inside in withAnimation(Theme.quickSpring) { hovering = inside } }
+    }
+}
+
+/// Bottom of the home screen: a drop zone, or the files waiting for a tool.
+struct HomeDropArea: View {
+    @ObservedObject var model: AppModel
+    var targeted: Bool
+    @State private var marching = false
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Theme.card.opacity(targeted ? 0.95 : 0.55))
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(
+                    targeted || !model.items.isEmpty ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.subtle.opacity(0.45)),
+                    style: StrokeStyle(lineWidth: targeted ? 3 : 2, lineCap: .round, dash: [10, 9], dashPhase: marching ? -38 : 0)
+                )
+                .animation(.linear(duration: targeted ? 0.7 : 2.4).repeatForever(autoreverses: false), value: marching)
+
+            if model.items.isEmpty {
+                VStack(spacing: 12) {
+                    DocStack(targeted: targeted)
+                        .scaleEffect(0.78)
+                        .frame(height: 128)
+                    Text(targeted ? "أفلتها الحين" : "اسحب ملفات PDF وأفلتها هنا")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                    Button("اختر ملفات") { model.pickFiles() }
+                        .buttonStyle(SoftButtonStyle())
+                }
+                .padding(.vertical, 16)
+            } else {
+                VStack(spacing: 10) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 34))
+                        .foregroundStyle(.white, Theme.success)
+                    Text(filesText(model.items.count) + " جاهزة")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                    Text(model.items.map(\.title).prefix(3).joined(separator: "، ") + (model.items.count > 3 ? "…" : ""))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.subtle)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .padding(.horizontal, 24)
+                    Text("اختر الأداة من فوق")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Theme.accentA)
+                    Button("إلغاء الملفات") { model.goHome() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.subtle)
+                }
+                .padding(.vertical, 16)
+            }
+        }
+        .frame(maxHeight: .infinity)
+        .scaleEffect(targeted ? 1.015 : 1)
+        .onAppear { marching = true }
     }
 }
 
 struct DropZone: View {
     var targeted: Bool
+    var hint: String
     var choose: () -> Void
     @State private var marching = false
 
@@ -133,13 +234,13 @@ struct DropZone: View {
             VStack(spacing: 16) {
                 DocStack(targeted: targeted)
                     .frame(height: 170)
-                Text(targeted ? "أفلتها الحين" : "اسحب ملفات PDF وأفلتها هنا")
+                Text(targeted ? "أفلتها الحين" : hint)
                     .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(Theme.text)
                 Text("أو")
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.subtle)
-                Button("اختر ملفات", action: choose)
+                Button("اختر من الجهاز", action: choose)
                     .buttonStyle(AccentButtonStyle())
                     .keyboardShortcut(.defaultAction)
             }
@@ -223,73 +324,164 @@ struct Sheet: View {
     }
 }
 
-// MARK: - 2. Ready: files + level
+// MARK: - 2. Setup: files + the tool's options
 
-struct ReadyScreen: View {
+struct SetupScreen: View {
     @ObservedObject var model: AppModel
+    var targeted: Bool
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Header(title: model.tool.setupTitle, subtitle: subtitle, symbol: model.tool.symbol) { model.goHome() }
+
+            if model.items.isEmpty {
+                DropZone(targeted: targeted, hint: model.tool.dropHint) { model.pickFiles() }
+            } else {
+                switch model.tool {
+                case .compress:
+                    FilesCard(model: model, ordered: false)
+                    OptionGroup(title: "قوة الضغط") {
+                        ChoiceCards(
+                            choices: Level.allCases.map(\.choice),
+                            selection: Binding(get: { model.level.rawValue }, set: { model.level = Level(rawValue: $0) ?? .medium })
+                        )
+                    }
+                case .merge:
+                    FilesCard(model: model, ordered: true)
+                    Text("الملفات تندمج بالترتيب اللي فوق. استخدم الأسهم لتغييره.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.subtle)
+                case .split:
+                    SingleFileCard(model: model)
+                    SplitOptions(model: model)
+                    Spacer(minLength: 0)
+                case .pages:
+                    SingleFileCard(model: model)
+                    PagesEditor(model: model)
+                }
+
+                VStack(spacing: 6) {
+                    Button(model.actionTitle) { model.start() }
+                        .buttonStyle(AccentButtonStyle(wide: true))
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(model.blocker != nil)
+                    if let blocker = model.blocker {
+                        Text(blocker)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.subtle)
+                            .transition(.opacity)
+                    }
+                }
+            }
+        }
+    }
+
+    private var subtitle: String {
+        if model.items.isEmpty { return model.tool.subtitle }
+        let size = sizeText(model.items.map(\.size).reduce(0, +))
+        if model.tool.multiple { return filesText(model.items.count) + " · " + size }
+        return model.pageCount > 0 ? pagesText(model.pageCount) + " · " + size : size
+    }
+}
+
+struct OptionGroup<Content: View>: View {
+    var title: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.subtle)
+            content
+        }
+    }
+}
+
+/// List of files with an "add more" area that fills the remaining height.
+struct FilesCard: View {
+    @ObservedObject var model: AppModel
+    /// Shows position numbers and up / down arrows (merge).
+    var ordered: Bool
 
     private let rowHeight: CGFloat = 58
 
     var body: some View {
-        VStack(spacing: 16) {
-            Header(title: "جاهز للضغط", subtitle: filesText(model.items.count) + " · " + sizeText(model.items.map(\.size).reduce(0, +)))
-
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(model.items) { item in
-                            FileRow(item: item) { model.remove(item) }
-                                .frame(height: rowHeight)
-                            if item.id != model.items.last?.id {
-                                Divider().overlay(Theme.stroke.opacity(0.6)).padding(.horizontal, 14)
-                            }
+        let count = model.items.count
+        let visibleRows = ordered ? 5 : 3
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
+                        FileRow(
+                            item: item,
+                            position: ordered ? index + 1 : nil,
+                            moveUp: ordered && index > 0 ? { model.move(item, by: -1) } : nil,
+                            moveDown: ordered && index < count - 1 ? { model.move(item, by: 1) } : nil,
+                            remove: { model.remove(item) }
+                        )
+                        .frame(height: rowHeight)
+                        if index < count - 1 {
+                            Divider().overlay(Theme.stroke.opacity(0.6)).padding(.horizontal, 14)
                         }
                     }
                 }
-                .frame(height: min(CGFloat(model.items.count) * rowHeight + CGFloat(max(0, model.items.count - 1)), 3 * rowHeight + 30))
-                Divider().overlay(Theme.stroke)
-                Button(action: model.pickFiles) {
-                    VStack(spacing: 8) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Theme.accentA)
-                            .frame(width: 30, height: 30)
-                            .background(Circle().fill(Theme.accentA.opacity(0.12)))
-                        Text("أضف ملفات أو اسحبها هنا")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Theme.subtle)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 76, maxHeight: .infinity)
-                    .contentShape(Rectangle())
+            }
+            .frame(height: min(CGFloat(count) * rowHeight + CGFloat(max(0, count - 1)), CGFloat(visibleRows) * rowHeight + 30))
+            Divider().overlay(Theme.stroke)
+            Button(action: model.pickFiles) {
+                VStack(spacing: 8) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Theme.accentA)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(Theme.accentA.opacity(0.12)))
+                    Text("أضف ملفات أو اسحبها هنا")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Theme.subtle)
                 }
-                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, minHeight: 76, maxHeight: .infinity)
+                .contentShape(Rectangle())
             }
-            .frame(maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke))
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .buttonStyle(.plain)
+        }
+        .frame(maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
 
-            VStack(alignment: .leading, spacing: 10) {
-                Text("قوة الضغط")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.subtle)
-                LevelPicker(selection: $model.level)
-            }
+/// The one file a single-file tool works on.
+struct SingleFileCard: View {
+    @ObservedObject var model: AppModel
 
-            Button(model.items.count == 1 ? "اضغط الملف" : "اضغط " + filesText(model.items.count)) { model.start() }
-                .buttonStyle(AccentButtonStyle(wide: true))
-                .keyboardShortcut(.defaultAction)
+    var body: some View {
+        if let item = model.items.first {
+            FileRow(item: item, remove: { model.remove(item) })
+                .frame(height: 58)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke))
         }
     }
 }
 
 struct FileRow: View {
     var item: PDFItem
+    var position: Int?
+    var moveUp: (() -> Void)?
+    var moveDown: (() -> Void)?
     var remove: (() -> Void)?
     @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 12) {
+            if let position {
+                Text(verbatim: "\(position)")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(Theme.accentA)
+                    .frame(width: 22)
+            }
             PDFBadge()
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
@@ -302,74 +494,234 @@ struct FileRow: View {
                     .foregroundStyle(Theme.subtle)
             }
             Spacer(minLength: 8)
-            if let remove {
-                Button(action: remove) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(hovering ? Theme.text : Theme.subtle)
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(Theme.stroke.opacity(hovering ? 0.9 : 0.5)))
+            if position != nil {
+                HStack(spacing: 4) {
+                    RoundIconButton(symbol: "chevron.up", help: "قدّمه", action: moveUp)
+                    RoundIconButton(symbol: "chevron.down", help: "أخّره", action: moveDown)
                 }
-                .buttonStyle(.plain)
-                .help("إزالة من القائمة")
+            }
+            if let remove {
+                RoundIconButton(symbol: "xmark", help: "إزالة من القائمة", action: remove)
             }
         }
         .padding(.horizontal, 14)
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
     }
 }
 
-struct LevelPicker: View {
-    @Binding var selection: Level
-    @Namespace private var highlight
+struct RoundIconButton: View {
+    var symbol: String
+    var help: String
+    /// nil draws the button dimmed and inactive.
+    var action: (() -> Void)?
+    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            ForEach(Level.allCases) { level in
-                let selected = level == selection
-                Button {
-                    withAnimation(Theme.quickSpring) { selection = level }
-                } label: {
-                    VStack(spacing: 5) {
-                        Image(systemName: level.symbol)
-                            .font(.system(size: 22, weight: .medium))
-                            .foregroundStyle(selected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.subtle))
-                            .frame(height: 28)
-                            .scaleEffect(selected ? 1.12 : 1)
-                        Text(level.title)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Theme.text)
-                        Text(level.subtitle)
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(Theme.subtle)
-                            .lineLimit(1)
-                        Text(level.detail)
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .foregroundStyle(selected ? Theme.accentA : Theme.subtle)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(Theme.stroke.opacity(0.45)))
-                            .environment(\.layoutDirection, .leftToRight)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 116)
+        Button(action: { action?() }) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(hovering && action != nil ? Theme.text : Theme.subtle)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(Theme.stroke.opacity(hovering && action != nil ? 0.9 : 0.5)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(action == nil)
+        .opacity(action == nil ? 0.35 : 1)
+        .onHover { hovering = $0 }
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+// MARK: Split options
+
+struct SplitOptions: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        OptionGroup(title: "طريقة التقسيم") {
+            ChoiceCards(
+                choices: SplitMode.allCases.map(\.choice),
+                selection: Binding(get: { model.splitMode.rawValue }, set: { model.splitMode = SplitMode(rawValue: $0) ?? .each }),
+                height: 100
+            )
+
+            switch model.splitMode {
+            case .each:
+                InfoLine(text: model.pageCount > 0 ? "راح يطلع " + filesText(model.pageCount) + "، كل صفحة في ملف." : "")
+            case .every:
+                HStack(spacing: 12) {
+                    Text("عدد الصفحات في كل ملف")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                    Spacer(minLength: 0)
+                    RoundIconButton(symbol: "minus", help: "أقل", action: model.splitEvery > 1 ? { model.splitEvery -= 1 } : nil)
+                    Text(verbatim: "\(model.splitEvery)")
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .foregroundStyle(Theme.text)
+                        .frame(minWidth: 30)
+                    RoundIconButton(symbol: "plus", help: "أكثر", action: model.splitEvery < max(1, model.pageCount - 1) ? { model.splitEvery += 1 } : nil)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 52)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.stroke))
+                InfoLine(text: everySummary)
+            case .ranges:
+                TextField("مثال: 1-3, 5, 8-10", text: $model.splitRanges)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 15, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Theme.text)
+                    .multilineTextAlignment(.leading)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .padding(.horizontal, 14)
+                    .frame(height: 52)
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
                     .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.stroke))
-                    .overlay {
-                        if selected {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Theme.accentA.opacity(0.07))
-                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.accent, lineWidth: 2))
-                                .matchedGeometryEffect(id: "selected", in: highlight)
+                    .onSubmit { model.start() }
+                InfoLine(text: "كل نطاق يطلع في ملف مستقل. افصل بينها بفاصلة.")
+            }
+        }
+    }
+
+    private var everySummary: String {
+        guard model.pageCount > 0, model.splitEvery > 0 else { return "" }
+        let files = Int((Double(model.pageCount) / Double(model.splitEvery)).rounded(.up))
+        return "راح يطلع " + filesText(files) + "."
+    }
+}
+
+struct InfoLine: View {
+    var text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12))
+            .foregroundStyle(Theme.subtle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: Page grid (delete / rotate)
+
+struct PagesEditor: View {
+    @ObservedObject var model: AppModel
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 4)
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text(summary)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(model.removedPages.isEmpty ? Theme.subtle : Theme.accentA)
+                Spacer(minLength: 0)
+                if !model.removedPages.isEmpty || model.rotatedCount > 0 {
+                    Button("تراجع عن الكل") { model.undoPageEdits() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.subtle)
+                }
+            }
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(Array(stride(from: 1, through: max(model.pageCount, 1), by: 1)), id: \.self) { page in
+                        if page <= model.pageCount {
+                            PageCell(model: model, page: page)
                         }
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(level.title + "، " + level.subtitle)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                .padding(12)
             }
+            .frame(maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card.opacity(0.7)))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+    }
+
+    private var summary: String {
+        if model.pageCount == 0 { return "تعذّر فتح الملف" }
+        if model.removedPages.isEmpty {
+            return model.rotatedCount > 0 ? "دوّرت " + pagesText(model.rotatedCount) : "اضغط على الصفحة لحذفها، وعلى السهم لتدويرها"
+        }
+        return "راح تنحذف " + pagesText(model.removedPages.count) + " من \(model.pageCount)"
+    }
+}
+
+struct PageCell: View {
+    @ObservedObject var model: AppModel
+    var page: Int
+    @State private var image: NSImage?
+    @State private var hovering = false
+
+    var body: some View {
+        let removed = model.removedPages.contains(page)
+        let rotation = Double(model.rotations[page] ?? 0)
+
+        VStack(spacing: 5) {
+            // The page itself is a real button (click = mark for deletion) so it also works
+            // with the keyboard and VoiceOver; the rotate button sits on top of it.
+            Button { model.togglePage(page) } label: {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white)
+                    if let image {
+                        Image(nsImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .padding(3)
+                            .rotationEffect(.degrees(rotation))
+                            .scaleEffect(Int(rotation) % 180 == 0 ? 1 : 0.74)
+                    }
+                    if removed {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.accentA.opacity(0.78))
+                        Image(systemName: "trash.fill")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                // Arabic layout mirrors rotation; the preview must turn the same way the saved page will.
+                .environment(\.layoutDirection, .leftToRight)
+                .aspectRatio(0.72, contentMode: .fit)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(removed ? Theme.accentA : (hovering ? Theme.accentB : Theme.stroke), lineWidth: removed || hovering ? 2 : 1)
+                )
+                .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
+                .scaleEffect(removed ? 0.94 : 1)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(removed ? "صفحة \(page)، ستُحذف" : "صفحة \(page)")
+            .help(removed ? "اضغط للتراجع عن حذفها" : "اضغط لحذف الصفحة")
+            .overlay(alignment: .topLeading) {
+                if !removed {
+                    Button { model.rotatePage(page) } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(Color.black.opacity(hovering ? 0.75 : 0.45)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(4)
+                    .accessibilityLabel("دوّر صفحة \(page)")
+                    .help("دوّر الصفحة")
+                }
+            }
+
+            Text(verbatim: "\(page)")
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(removed ? Theme.accentA : Theme.subtle)
+                .accessibilityHidden(true)
+        }
+        .onHover { hovering = $0 }
+        .onAppear {
+            model.thumbnail(for: page) { image = $0 }
         }
     }
 }
@@ -382,7 +734,7 @@ struct WorkingScreen: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Header(title: "جاري الضغط", subtitle: "لا تقفل النافذة، دقايق وتخلص")
+            Header(title: model.tool.workingTitle, subtitle: "لا تقفل النافذة لين يخلص", symbol: model.tool.symbol)
 
             Spacer(minLength: 0)
 
@@ -392,9 +744,9 @@ struct WorkingScreen: View {
                     .frame(width: 260, height: 260)
                     .scaleEffect(pulsing ? 1.06 : 0.94)
                     .animation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true), value: pulsing)
-                Ring(fraction: model.overallFraction)
+                Ring(fraction: model.fraction)
                     .frame(width: 168, height: 168)
-                CountUp(value: model.overallFraction * 100) { "\(Int($0.rounded()))%" }
+                CountUp(value: model.fraction * 100) { "\(Int($0.rounded()))%" }
                     .font(.system(size: 42, weight: .bold, design: .rounded))
                     .foregroundStyle(Theme.text)
             }
@@ -402,12 +754,12 @@ struct WorkingScreen: View {
             .onAppear { pulsing = true }
 
             VStack(spacing: 4) {
-                Text(model.currentItem?.title ?? "")
+                Text(model.workingTitle)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(stepText)
+                Text(model.stepText)
                     .font(.system(size: 12.5))
                     .foregroundStyle(Theme.subtle)
             }
@@ -415,7 +767,7 @@ struct WorkingScreen: View {
 
             Spacer(minLength: 0)
 
-            if model.items.count > 1 {
+            if model.tool == .compress && model.items.count > 1 {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(model.items) { item in
@@ -442,19 +794,6 @@ struct WorkingScreen: View {
             Button("إلغاء") { model.cancel() }
                 .buttonStyle(SoftButtonStyle(wide: true))
                 .keyboardShortcut(.cancelAction)
-        }
-    }
-
-    private var stepText: String {
-        guard let item = model.currentItem else { return "" }
-        let position = model.items.count > 1
-            ? "ملف \((model.items.firstIndex(of: item) ?? 0) + 1) من \(model.items.count) · "
-            : ""
-        switch item.state {
-        case .working(let done, let total) where total > 0:
-            return position + "صورة \(min(done + 1, total)) من \(total)"
-        default:
-            return position + "يقرأ الملف…"
         }
     }
 }
@@ -484,9 +823,9 @@ struct StatusDot: View {
     }
 }
 
-// MARK: - 4. Done: results
+// MARK: - 4a. Done: compress results
 
-struct DoneScreen: View {
+struct CompressDoneScreen: View {
     @ObservedObject var model: AppModel
     @State private var shown = false
 
@@ -497,13 +836,14 @@ struct DoneScreen: View {
 
     var body: some View {
         let totals = model.totals
-        let anyOutput = !model.outputs.isEmpty
+        let anyOutput = !model.compressOutputs.isEmpty
 
         VStack(spacing: 16) {
             Header(
                 title: anyOutput ? "تم الضغط" : "ما تغيّر شيء",
-                subtitle: anyOutput ? "الملفات الجديدة بجانب الأصلية" : summaryWhenNothing
-            )
+                subtitle: anyOutput ? "الملفات الجديدة بجانب الأصلية" : summaryWhenNothing,
+                symbol: model.tool.symbol
+            ) { model.goHome() }
 
             ZStack {
                 if anyOutput {
@@ -550,25 +890,19 @@ struct DoneScreen: View {
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
-                        ResultRow(item: item) { model.reveal(item) }
-                            .opacity(shown ? 1 : 0)
-                            .offset(y: shown ? 0 : 14)
-                            .animation(Theme.screenSpring.delay(0.35 + 0.07 * Double(min(index, 8))), value: shown)
+                        ResultRow(item: item) {
+                            if case .done(let out, _, _, _, _) = item.state { model.reveal([out]) } else { model.reveal([item.url]) }
+                        }
+                        .opacity(shown ? 1 : 0)
+                        .offset(y: shown ? 0 : 14)
+                        .animation(Theme.screenSpring.delay(0.35 + 0.07 * Double(min(index, 8))), value: shown)
                     }
                 }
                 .padding(.vertical, 2)
             }
             .frame(maxHeight: .infinity)
 
-            HStack(spacing: 10) {
-                Button("ملفات جديدة") { model.reset() }
-                    .buttonStyle(SoftButtonStyle(wide: true))
-                if anyOutput {
-                    Button("أظهر في Finder") { model.revealOutputs() }
-                        .buttonStyle(AccentButtonStyle(wide: true))
-                        .keyboardShortcut(.defaultAction)
-                }
-            }
+            DoneButtons(model: model, canReveal: anyOutput)
         }
         .onAppear {
             withAnimation(.spring(response: 1.0, dampingFraction: 0.85).delay(0.25)) { shown = true }
@@ -580,6 +914,23 @@ struct DoneScreen: View {
         if model.items.contains(where: { $0.state == .cancelled }) { return "ألغيت الضغط" }
         if model.failedCount > 0 { return "السبب مكتوب تحت كل ملف" }
         return "ملفاتك خفيفة أصلاً"
+    }
+}
+
+struct DoneButtons: View {
+    @ObservedObject var model: AppModel
+    var canReveal: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button("مرة ثانية") { model.again() }
+                .buttonStyle(SoftButtonStyle(wide: true))
+            if canReveal {
+                Button("أظهر في Finder") { model.revealResults() }
+                    .buttonStyle(AccentButtonStyle(wide: true))
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
     }
 }
 
@@ -599,16 +950,20 @@ struct BeforeAfter: View {
     }
 }
 
-struct ResultRow: View {
-    var item: PDFItem
-    var reveal: () -> Void
+/// Card used for every finished file: click to reveal in Finder, or drag it out.
+struct FileCard<Detail: View, Trailing: View>: View {
+    var name: String
+    var url: URL
+    var help: String
+    @ViewBuilder var detail: Detail
+    @ViewBuilder var trailing: Trailing
     @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 12) {
             PDFBadge()
             VStack(alignment: .leading, spacing: 3) {
-                Text(displayName)
+                Text(name)
                     .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
@@ -624,9 +979,22 @@ struct ResultRow: View {
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(hovering ? Theme.accentA.opacity(0.5) : Theme.stroke))
         .contentShape(Rectangle())
         .onHover { inside in withAnimation(.easeOut(duration: 0.15)) { hovering = inside } }
+        .onDrag { NSItemProvider(object: url as NSURL) }
+        .help(help)
+    }
+}
+
+struct ResultRow: View {
+    var item: PDFItem
+    var reveal: () -> Void
+
+    var body: some View {
+        FileCard(name: displayName, url: fileToDrag, help: helpText) {
+            detail
+        } trailing: {
+            trailing
+        }
         .onTapGesture(perform: reveal)
-        .onDrag { NSItemProvider(object: fileToDrag as NSURL) }
-        .help(helpText)
     }
 
     private var fileToDrag: URL {
@@ -655,7 +1023,7 @@ struct ResultRow: View {
             Text((noImages ? "ما فيه صور" : "صوره مضغوطة أصلاً") + " · " + sizeText(size))
                 .font(.system(size: 11.5)).foregroundStyle(Theme.subtle)
         case .failed(let message):
-            Text(message.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) } ? message : "تعذّر ضغط هذا الملف")
+            Text(arabicOrGeneric(message, fallback: "تعذّر ضغط هذا الملف"))
                 .font(.system(size: 11.5)).foregroundStyle(Theme.warning).lineLimit(1)
         case .cancelled:
             Text("أُلغي قبل ما يبدأ").font(.system(size: 11.5)).foregroundStyle(Theme.subtle)
@@ -677,5 +1045,108 @@ struct ResultRow: View {
         default:
             StatusDot(state: item.state)
         }
+    }
+}
+
+/// Engine errors written in Arabic are shown as they are; anything else gets a plain Arabic line.
+func arabicOrGeneric(_ message: String, fallback: String) -> String {
+    message.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) } ? message : fallback
+}
+
+// MARK: - 4b. Done: merge / split / pages results
+
+struct JobDoneScreen: View {
+    @ObservedObject var model: AppModel
+    @State private var shown = false
+
+    var body: some View {
+        let failed = model.jobOutputs.isEmpty
+
+        VStack(spacing: 16) {
+            Header(
+                title: failed ? "ما تمت العملية" : model.tool.doneTitle,
+                subtitle: failed ? "ملفاتك الأصلية ما تغيّرت" : "الملف الأصلي ما تغيّر",
+                symbol: model.tool.symbol
+            ) { model.goHome() }
+
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(colors: [(failed ? Theme.warning : Theme.success).opacity(0.25), .clear], center: .center, startRadius: 20, endRadius: 90))
+                    .frame(width: 180, height: 180)
+                    .scaleEffect(shown ? 1 : 0.6)
+                Image(systemName: failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 76))
+                    .foregroundStyle(.white, failed ? Theme.warning : Theme.success)
+                    .scaleEffect(shown ? 1 : 0.01)
+                    .animation(.spring(response: 0.5, dampingFraction: 0.55).delay(0.2), value: shown)
+            }
+            .frame(height: 130)
+
+            VStack(spacing: 5) {
+                Text(headline)
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(Theme.text)
+                    .multilineTextAlignment(.center)
+                if !failed {
+                    Text(detail)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.subtle)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            .padding(.horizontal, 12)
+
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(Array(model.jobOutputs.enumerated()), id: \.element.id) { index, file in
+                        FileCard(name: file.title, url: file.url, help: "اضغط لإظهاره في Finder، أو اسحبه لأي مكان") {
+                            Text(pagesLabel(file) + sizeText(file.size)).font(.system(size: 11.5)).foregroundStyle(Theme.subtle)
+                        } trailing: {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Theme.subtle)
+                        }
+                        .onTapGesture { model.reveal([file.url]) }
+                        .opacity(shown ? 1 : 0)
+                        .offset(y: shown ? 0 : 14)
+                        .animation(Theme.screenSpring.delay(0.3 + 0.06 * Double(min(index, 8))), value: shown)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .frame(maxHeight: .infinity)
+
+            DoneButtons(model: model, canReveal: !failed)
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.8, dampingFraction: 0.85).delay(0.15)) { shown = true }
+        }
+    }
+
+    private var headline: String {
+        if model.jobOutputs.isEmpty {
+            return arabicOrGeneric(model.jobError ?? "", fallback: "صار خطأ غير متوقع")
+        }
+        switch model.tool {
+        case .merge: return "دمجت " + filesText(model.items.count) + " في ملف واحد"
+        case .split: return "طلع " + filesText(model.jobOutputs.count)
+        case .pages:
+            if model.removedPages.isEmpty { return "حفظت التدوير في ملف جديد" }
+            return "حذفت " + pagesText(model.removedPages.count)
+        case .compress: return ""
+        }
+    }
+
+    /// "الصفحات 1 إلى 3 · " for split results; empty for the other tools.
+    private func pagesLabel(_ file: OutputFile) -> String {
+        guard let pages = file.pages else { return "" }
+        if pages.count == 1 { return "صفحة \(pages.lowerBound) · " }
+        return "الصفحات \(pages.lowerBound) إلى \(pages.upperBound) · "
+    }
+
+    private var detail: String {
+        if let folder = model.jobFolder { return "في مجلد «" + folder.lastPathComponent + "» بجانب الأصلي" }
+        return sizeText(model.jobOutputs.map(\.size).reduce(0, +)) + " · بجانب الملف الأصلي"
     }
 }

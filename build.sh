@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds "ضغط PDF.app" into the project folder:
 #   app/*.swift            -> the SwiftUI interface
-#   src/pdf_compress.py    -> the compression engine the interface runs
+#   src/*.py               -> the engine the interface runs (compress, merge, split, pages)
 # Usage: ./build.sh
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -26,7 +26,7 @@ swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-libra
   app/*.swift -o "$BUNDLE/Contents/MacOS/PDFCompress"
 
 cp app/Info.plist "$BUNDLE/Contents/Info.plist"
-cp src/pdf_compress.py "$RES/"
+cp src/*.py "$RES/"
 cp -R vendor/pypdf "$RES/lib/pypdf"
 cp vendor/typing_extensions.py "$RES/lib/"
 find "$RES/lib" -name __pycache__ -prune -exec rm -rf {} +
