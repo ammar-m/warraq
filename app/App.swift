@@ -17,7 +17,7 @@ struct PDFCompressApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        Window("ضغط PDF", id: "main") {
+        Window("أدوات PDF", id: "main") {
             RootView(model: .shared)
         }
         .windowStyle(.hiddenTitleBar)

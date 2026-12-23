@@ -1,12 +1,12 @@
 #!/bin/bash
-# Builds "ضغط PDF.app" into the project folder:
+# Builds "أدوات PDF.app" into the project folder:
 #   app/*.swift            -> the SwiftUI interface
 #   src/*.py               -> the engine the interface runs (compress, merge, split, pages)
 # Usage: ./build.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APP="ضغط PDF.app"
+APP="أدوات PDF.app"
 PY=/usr/bin/python3
 
 # pypdf is copied into the app so it runs with no extra installs.

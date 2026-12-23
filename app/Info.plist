@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>ضغط PDF</string>
+	<string>أدوات PDF</string>
 	<key>CFBundleDisplayName</key>
-	<string>ضغط PDF</string>
+	<string>أدوات PDF</string>
 	<key>CFBundleIdentifier</key>
 	<string>app.pdfcompress.mac</string>
 	<key>CFBundleExecutable</key>
