@@ -6,14 +6,16 @@
 
 <p align="center">
   أدوات PDF للماك بواجهة عربية. كل شيء يصير على جهازك، بدون رفع ملفاتك لأي موقع.
-  <br>
+</p>
+
+<p align="center" dir="ltr">
   <sub>A free, offline PDF toolbox for macOS with an Arabic interface. <a href="#english">English below</a>.</sub>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-14%2B-black" alt="macOS 14+">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
-  <img src="https://img.shields.io/badge/واجهة-عربية-orange" alt="واجهة عربية">
+  <img src="https://img.shields.io/badge/UI-Arabic%20(RTL)-orange" alt="Arabic right-to-left interface">
 </p>
 
 | الرئيسية | الدمج | حذف الصفحات |
