@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 // MARK: - Tools
 
 enum Tool: String, CaseIterable, Identifiable {
-    case compress, merge, split, pages
+    case compress, merge, split, pages, toPDF, toWord
 
     var id: String { rawValue }
 
@@ -16,6 +16,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .merge: return "دمج"
         case .split: return "تقسيم"
         case .pages: return "حذف صفحات"
+        case .toPDF: return "من Word إلى PDF"
+        case .toWord: return "من PDF إلى Word"
         }
     }
 
@@ -25,6 +27,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .merge: return "اجمع عدة ملفات في واحد"
         case .split: return "قسّم الملف لعدة ملفات"
         case .pages: return "احذف أو دوّر صفحات"
+        case .toPDF: return "وكذلك PowerPoint وExcel"
+        case .toWord: return "نص قابل للتعديل"
         }
     }
 
@@ -34,6 +38,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .merge: return "arrow.triangle.merge"
         case .split: return "scissors"
         case .pages: return "trash"
+        case .toPDF: return "doc.text.fill"
+        case .toWord: return "textformat"
         }
     }
 
@@ -43,6 +49,8 @@ enum Tool: String, CaseIterable, Identifiable {
         case .merge: return "دمج الملفات"
         case .split: return "تقسيم ملف"
         case .pages: return "حذف وتدوير الصفحات"
+        case .toPDF: return "تحويل إلى PDF"
+        case .toWord: return "تحويل إلى Word"
         }
     }
 
@@ -52,6 +60,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .merge: return "جاري الدمج"
         case .split: return "جاري التقسيم"
         case .pages: return "جاري الحفظ"
+        case .toPDF, .toWord: return "جاري التحويل"
         }
     }
 
@@ -61,17 +70,34 @@ enum Tool: String, CaseIterable, Identifiable {
         case .merge: return "تم الدمج"
         case .split: return "تم التقسيم"
         case .pages: return "تم الحفظ"
+        case .toPDF, .toWord: return "تم التحويل"
         }
     }
 
     /// Whether the tool works on several files at once.
-    var multiple: Bool { self == .compress || self == .merge }
+    var multiple: Bool { self != .split && self != .pages }
     var minimumFiles: Int { self == .merge ? 2 : 1 }
 
+    /// Lower-case file extensions the tool accepts.
+    var extensions: [String] {
+        self == .toPDF ? ["docx", "doc", "rtf", "odt", "pptx", "ppt", "xlsx", "xls"] : ["pdf"]
+    }
+
+    static let allExtensions = Set(Tool.allCases.flatMap(\.extensions))
+
+    /// The two conversion tools run LibreOffice, which must be installed separately.
+    var needsLibreOffice: Bool { self == .toPDF || self == .toWord }
+
     var dropHint: String {
-        multiple ? "اسحب ملفات PDF وأفلتها هنا" : "اسحب ملف PDF وأفلته هنا"
+        if self == .toPDF { return "اسحب ملفات Word وأفلتها هنا" }
+        return multiple ? "اسحب ملفات PDF وأفلتها هنا" : "اسحب ملف PDF وأفلته هنا"
     }
 }
+
+let libreOfficeInstalled: Bool = [
+    "/Applications/LibreOffice.app/Contents/MacOS/soffice",
+    NSHomeDirectory() + "/Applications/LibreOffice.app/Contents/MacOS/soffice",
+].contains { FileManager.default.fileExists(atPath: $0) }
 
 enum Level: String, CaseIterable, Identifiable {
     case light, medium, strong
@@ -129,6 +155,7 @@ struct PDFItem: Identifiable, Equatable {
     var state: State = .waiting
 
     var name: String { url.lastPathComponent }
+    var fileExtension: String { url.pathExtension.lowercased() }
     /// File name without ".pdf", which reads cleaner next to Arabic text.
     var title: String { url.deletingPathExtension().lastPathComponent }
 
@@ -201,6 +228,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     @Published var jobOutputs: [OutputFile] = []
     @Published var jobFolder: URL?
     @Published var jobError: String?
+    /// Names of files a conversion could not handle.
+    @Published var jobFailed: [String] = []
 
     private(set) var document: PDFDocument?
     private var thumbnails: [Int: NSImage] = [:]
@@ -240,11 +269,14 @@ final class AppModel: ObservableObject, @unchecked Sendable {
             return jobTotal > 0 ? "ملف \(min(jobDone + 1, jobTotal)) من \(jobTotal)" : "يقرأ الملف…"
         case .pages:
             return "يكتب الملف الجديد…"
+        case .toPDF, .toWord:
+            return items.count > 1 ? "ملف \(min(jobDone + 1, items.count)) من \(items.count)" : "يحوّل الملف…"
         }
     }
 
     var workingTitle: String {
         if tool == .merge { return filesText(items.count) }
+        if tool.needsLibreOffice, items.indices.contains(jobDone) { return items[jobDone].title }
         return currentItem?.title ?? ""
     }
 
@@ -290,6 +322,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         switch tool {
         case .compress, .merge:
             return nil
+        case .toPDF, .toWord:
+            return libreOfficeInstalled ? nil : "يحتاج برنامج LibreOffice المجاني مثبّتاً على الجهاز"
         case .split:
             if pageCount == 0 { return "تعذّر قراءة الملف" }
             if pageCount < 2 { return "الملف صفحة واحدة، ما فيه شيء ينقسم" }
@@ -311,6 +345,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         case .compress: return items.count == 1 ? "اضغط الملف" : "اضغط " + filesText(items.count)
         case .merge: return "ادمج " + filesText(items.count)
         case .split: return "قسّم الملف"
+        case .toPDF: return "حوّل إلى PDF"
+        case .toWord: return "حوّل إلى Word"
         case .pages:
             if removedPages.isEmpty { return rotatedCount > 0 ? "احفظ التدوير" : "احفظ التعديلات" }
             return "احذف " + pagesText(removedPages.count) + " واحفظ"
@@ -321,13 +357,16 @@ final class AppModel: ObservableObject, @unchecked Sendable {
 
     func choose(_ tool: Tool) {
         guard phase != .working else { return }
+        let waiting = items.count
         withAnimation(Theme.screenSpring) {
             self.tool = tool
+            items = items.filter { tool.extensions.contains($0.fileExtension) }
             if !tool.multiple, items.count > 1 { items = [items[0]] }
             resetStates()
             loadDocument()
             phase = .setup
         }
+        if waiting > 0 && items.isEmpty { flash("الملفات اللي اخترتها ما تناسب هذي الأداة") }
     }
 
     func goHome() {
@@ -357,6 +396,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         jobOutputs = []
         jobFolder = nil
         jobError = nil
+        jobFailed = []
     }
 
     private func resetStates() {
@@ -368,14 +408,16 @@ final class AppModel: ObservableObject, @unchecked Sendable {
 
     func add(_ urls: [URL]) {
         guard phase != .working else { return }
+        // On the home screen any supported file is welcome; inside a tool only its own types.
+        let accepted = phase == .home ? Tool.allExtensions : Set(tool.extensions)
         var found: [URL] = []
         for url in urls {
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
             if isDirectory.boolValue {
                 let inside = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []
-                found += inside.filter { $0.pathExtension.lowercased() == "pdf" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-            } else if url.pathExtension.lowercased() == "pdf" {
+                found += inside.filter { accepted.contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+            } else if accepted.contains(url.pathExtension.lowercased()) {
                 found.append(url)
             }
         }
@@ -386,7 +428,9 @@ final class AppModel: ObservableObject, @unchecked Sendable {
             fresh.append(PDFItem(url: url, size: fileSize(url)))
         }
         guard !fresh.isEmpty else {
-            if found.isEmpty { flash("هذي مو ملفات PDF") }
+            if found.isEmpty {
+                flash(phase == .home ? "نوع الملف غير مدعوم" : (tool == .toPDF ? "هذي الأداة تقبل ملفات Word وPowerPoint وExcel" : "هذي الأداة تقبل ملفات PDF فقط"))
+            }
             return
         }
         withAnimation(Theme.screenSpring) {
@@ -422,11 +466,12 @@ final class AppModel: ObservableObject, @unchecked Sendable {
 
     func pickFiles() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.pdf]
+        let extensions = phase == .home ? Array(Tool.allExtensions) : tool.extensions
+        panel.allowedContentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
         panel.allowsMultipleSelection = phase == .home || tool.multiple
         panel.canChooseDirectories = false
         panel.prompt = "اختر"
-        panel.message = panel.allowsMultipleSelection ? "اختر ملف PDF أو أكثر" : "اختر ملف PDF"
+        panel.message = panel.allowsMultipleSelection ? "اختر ملفاً أو أكثر" : "اختر ملفاً"
         if panel.runModal() == .OK { add(panel.urls) }
     }
 
@@ -513,16 +558,20 @@ final class AppModel: ObservableObject, @unchecked Sendable {
             flash("محرك التطبيق ناقص")
             return
         }
-        var arguments = ["-B", "-W", "ignore", script.path, tool.rawValue]
+        var arguments = ["-B", "-W", "ignore", script.path]
         switch tool {
         case .compress:
-            arguments += ["--level", level.rawValue] + items.map(\.url.path)
+            arguments += ["compress", "--level", level.rawValue] + items.map(\.url.path)
         case .merge:
-            arguments += items.map(\.url.path)
+            arguments += ["merge"] + items.map(\.url.path)
         case .split:
-            arguments += ["--mode", splitMode.rawValue, "--every", "\(splitEvery)", "--ranges", splitRanges, items[0].url.path]
+            arguments += ["split", "--mode", splitMode.rawValue, "--every", "\(splitEvery)", "--ranges", splitRanges, items[0].url.path]
         case .pages:
-            arguments += ["--keep", keepSpec, items[0].url.path]
+            arguments += ["pages", "--keep", keepSpec, items[0].url.path]
+        case .toPDF:
+            arguments += ["office", "--to", "pdf"] + items.map(\.url.path)
+        case .toWord:
+            arguments += ["office", "--to", "docx"] + items.map(\.url.path)
         }
 
         cancelled = false
@@ -611,6 +660,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
                         return OutputFile(url: url, size: fileSize(url), pages: pages)
                     }
                     jobFolder = (event["folder"] as? String).map { URL(fileURLWithPath: $0, isDirectory: true) }
+                    jobFailed = event["failed"] as? [String] ?? []
                 case "error":
                     jobError = event["message"] as? String ?? ""
                 default:

@@ -214,15 +214,18 @@ struct BackgroundGlow: View {
 
 /// The little red "PDF" tile used beside file names.
 struct PDFBadge: View {
+    /// File extension shown on the tile ("pdf", "docx", ...).
+    var label = "pdf"
     var size: CGFloat = 38
 
     var body: some View {
+        let text = String((label.isEmpty ? "pdf" : label).uppercased().prefix(4))
         RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
             .fill(Theme.accent)
             .frame(width: size, height: size)
             .overlay(
-                Text("PDF")
-                    .font(.system(size: size * 0.29, weight: .heavy, design: .rounded))
+                Text(verbatim: text)
+                    .font(.system(size: size * (text.count > 3 ? 0.235 : 0.29), weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
             )
     }

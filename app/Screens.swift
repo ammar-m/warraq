@@ -109,7 +109,9 @@ struct HomeScreen: View {
             )
             LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(Tool.allCases) { tool in
-                    ToolCard(tool: tool) { model.choose(tool) }
+                    ToolCard(tool: tool, dimmed: !model.items.isEmpty && !model.items.contains { tool.extensions.contains($0.fileExtension) }) {
+                        model.choose(tool)
+                    }
                 }
             }
             HomeDropArea(model: model, targeted: targeted)
@@ -119,6 +121,8 @@ struct HomeScreen: View {
 
 struct ToolCard: View {
     var tool: Tool
+    /// The waiting files are of a type this tool cannot open.
+    var dimmed = false
     var action: () -> Void
     @State private var hovering = false
 
@@ -150,6 +154,7 @@ struct ToolCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .opacity(dimmed ? 0.4 : 1)
         .onHover { inside in withAnimation(Theme.quickSpring) { hovering = inside } }
     }
 }
@@ -176,7 +181,7 @@ struct HomeDropArea: View {
                     DocStack(targeted: targeted)
                         .scaleEffect(0.78)
                         .frame(height: 128)
-                    Text(targeted ? "أفلتها الحين" : "اسحب ملفات PDF وأفلتها هنا")
+                    Text(targeted ? "أفلتها الحين" : "اسحب ملفاتك وأفلتها هنا")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Theme.text)
                     Button("اختر ملفات") { model.pickFiles() }
@@ -358,6 +363,12 @@ struct SetupScreen: View {
                 case .pages:
                     SingleFileCard(model: model)
                     PagesEditor(model: model)
+                case .toPDF:
+                    FilesCard(model: model, ordered: false)
+                    NoteCard(symbol: "info.circle.fill", text: "ملف الـ PDF يطلع بجانب الأصلي وبنفس الاسم. التحويل يتم عبر LibreOffice في الخلفية.")
+                case .toWord:
+                    FilesCard(model: model, ordered: false)
+                    NoteCard(symbol: "exclamationmark.triangle.fill", text: "النص يطلع قابلاً للتعديل لكن داخل مربعات نصية، والجداول والتنسيق المعقّد قد تتغيّر. الملفات الممسوحة ضوئياً (صور) ما يطلع منها نص.")
                 }
 
                 VStack(spacing: 6) {
@@ -381,6 +392,28 @@ struct SetupScreen: View {
         let size = sizeText(model.items.map(\.size).reduce(0, +))
         if model.tool.multiple { return filesText(model.items.count) + " · " + size }
         return model.pageCount > 0 ? pagesText(model.pageCount) + " · " + size : size
+    }
+}
+
+/// A short explanation shown above the action button.
+struct NoteCard: View {
+    var symbol: String
+    var text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.warning)
+            Text(text)
+                .font(.system(size: 12.5))
+                .foregroundStyle(Theme.subtle)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card.opacity(0.7)))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stroke))
     }
 }
 
@@ -482,7 +515,7 @@ struct FileRow: View {
                     .foregroundStyle(Theme.accentA)
                     .frame(width: 22)
             }
-            PDFBadge()
+            PDFBadge(label: item.fileExtension)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
                     .font(.system(size: 13.5, weight: .medium))
@@ -961,7 +994,7 @@ struct FileCard<Detail: View, Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            PDFBadge()
+            PDFBadge(label: url.pathExtension)
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)
                     .font(.system(size: 13.5, weight: .medium))
@@ -1065,7 +1098,7 @@ struct JobDoneScreen: View {
         VStack(spacing: 16) {
             Header(
                 title: failed ? "ما تمت العملية" : model.tool.doneTitle,
-                subtitle: failed ? "ملفاتك الأصلية ما تغيّرت" : "الملف الأصلي ما تغيّر",
+                subtitle: failed ? "ملفاتك الأصلية ما تغيّرت" : "الأصل ما تغيّر",
                 symbol: model.tool.symbol
             ) { model.goHome() }
 
@@ -1093,6 +1126,13 @@ struct JobDoneScreen: View {
                         .foregroundStyle(Theme.subtle)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                }
+                if !failed && !model.jobFailed.isEmpty {
+                    Text("تعذّر تحويل: " + model.jobFailed.joined(separator: "، "))
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Theme.warning)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
                 }
             }
             .padding(.horizontal, 12)
@@ -1134,6 +1174,8 @@ struct JobDoneScreen: View {
         case .pages:
             if model.removedPages.isEmpty { return "حفظت التدوير في ملف جديد" }
             return "حذفت " + pagesText(model.removedPages.count)
+        case .toPDF: return "حوّلت " + filesText(model.jobOutputs.count) + " إلى PDF"
+        case .toWord: return "حوّلت " + filesText(model.jobOutputs.count) + " إلى Word"
         case .compress: return ""
         }
     }

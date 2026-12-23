@@ -148,7 +148,18 @@ enum Snapshot {
         failed.jobError = "النطاق «\u{2066}14-20\u{2069}» خارج صفحات الملف (الملف فيه 12 صفحة)"
         failed.phase = .done
 
+        let toWord = AppModel()
+        toWord.items = [three[0]]
+        toWord.choose(.toWord)
+
+        let toPDF = AppModel()
+        toPDF.items = [file("خطة التسويق.docx", 1.2), file("Pitch Deck.pptx", 8.4)]
+        toPDF.tool = .toPDF
+        toPDF.jobOutputs = [OutputFile(url: output("خطة التسويق.pdf"), size: 640_000), OutputFile(url: output("Pitch Deck.pdf"), size: 5_200_000)]
+        toPDF.phase = .done
+
         return [
+            ("12-to-word", toWord), ("13-to-pdf-done", toPDF),
             ("01-home", home), ("02-home-files", pending), ("03-compress", compress), ("04-merge", merge),
             ("05-split", split), ("06-pages", pages), ("07-working", working), ("08-compress-done", done),
             ("09-merge-done", merged), ("10-split-done", splitDone), ("11-failed", failed),
