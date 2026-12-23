@@ -4,20 +4,20 @@ import SwiftUI
 @main
 enum Entry {
     static func main() {
-        // Developer tool: `PDFCompress --snapshot <folder>` writes a PNG of every screen and quits.
+        // Developer tool: `Warraq --snapshot <folder>` writes a PNG of every screen and quits.
         if let flag = CommandLine.arguments.firstIndex(of: "--snapshot"), CommandLine.arguments.count > flag + 1 {
             Snapshot.run(into: CommandLine.arguments[flag + 1])
             return
         }
-        PDFCompressApp.main()
+        WarraqApp.main()
     }
 }
 
-struct PDFCompressApp: App {
+struct WarraqApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        Window("أدوات PDF", id: "main") {
+        Window("ورّاق", id: "main") {
             RootView(model: .shared)
         }
         .windowStyle(.hiddenTitleBar)

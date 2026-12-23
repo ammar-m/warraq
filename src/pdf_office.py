@@ -17,7 +17,7 @@ SOFFICE_PATHS = (
     "/Applications/LibreOffice.app/Contents/MacOS/soffice",
     os.path.expanduser("~/Applications/LibreOffice.app/Contents/MacOS/soffice"),
 )
-PROFILE_DIR = os.path.expanduser("~/Library/Caches/app.pdfcompress.mac/libreoffice")
+PROFILE_DIR = os.path.expanduser("~/Library/Caches/app.warraq.mac/libreoffice")
 TIMEOUT_SECONDS = 300
 
 OFFICE_EXTENSIONS = {".docx", ".doc", ".rtf", ".odt", ".pptx", ".ppt", ".xlsx", ".xls"}

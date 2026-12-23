@@ -1,20 +1,42 @@
-# أدوات PDF
+<p align="center">
+  <img src="docs/logo.png" width="128" alt="شعار ورّاق">
+</p>
 
-تطبيق ماك فيه ثماني أدوات لملفات PDF. كل شيء يصير على جهازك، والملف الأصلي ما ينلمس أبداً: كل أداة تكتب ملفاً جديداً بجانبه.
+<h1 align="center">ورّاق · Warraq</h1>
+
+<p align="center">
+  أدوات PDF للماك بواجهة عربية. كل شيء يصير على جهازك، بدون رفع ملفاتك لأي موقع.
+  <br>
+  <sub>A free, offline PDF toolbox for macOS with an Arabic interface. <a href="#english">English below</a>.</sub>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/macOS-14%2B-black" alt="macOS 14+">
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
+  <img src="https://img.shields.io/badge/واجهة-عربية-orange" alt="واجهة عربية">
+</p>
 
 | الرئيسية | الدمج | حذف الصفحات |
 |---|---|---|
-| ![](docs/screens/1-home.png) | ![](docs/screens/2-merge.png) | ![](docs/screens/3-pages.png) |
+| ![الرئيسية](docs/screens/1-home.png) | ![الدمج](docs/screens/2-merge.png) | ![حذف الصفحات](docs/screens/3-pages.png) |
 
 | التقسيم | التقدّم | نتيجة الضغط |
 |---|---|---|
-| ![](docs/screens/4-split.png) | ![](docs/screens/5-working.png) | ![](docs/screens/6-done.png) |
+| ![التقسيم](docs/screens/4-split.png) | ![التقدّم](docs/screens/5-working.png) | ![نتيجة الضغط](docs/screens/6-done.png) |
+
+## ليش ورّاق؟
+
+- **خصوصية:** ملفاتك ما تطلع من جهازك. التطبيق ما يتصل بالإنترنت أبداً.
+- **عربي أولاً:** واجهة من اليمين لليسار، وتعامل صحيح مع أسماء الملفات والنصوص العربية.
+- **آمن على ملفاتك:** الملف الأصلي ما ينلمس. كل أداة تكتب ملفاً جديداً بجانبه، وما تكتب فوق ملف موجود.
+- **خفيف:** حجم التطبيق أقل من 4 ميجا.
+- **مجاني ومفتوح المصدر** برخصة MIT.
 
 ## الأدوات
 
 | الأداة | وش تسوي | الناتج |
 |---|---|---|
-| ضغط | تصغّر الصور داخل الملف، بثلاث قوى (200 / 150 / 100 dpi) | `الاسم-مضغوط.pdf` |
+| ضغط | تصغّر الصور داخل الملف، بثلاث قوى (200 / 150 / 100 dpi). النص يبقى نصاً | `الاسم-مضغوط.pdf` |
 | دمج | تجمع عدة ملفات بالترتيب اللي تختاره | `الاسم-مدموج.pdf` |
 | تقسيم | كل صفحة ملف، أو كل عدة صفحات، أو نطاقات تكتبها مثل `1-3, 5, 8-10` | مجلد `الاسم-تقسيم` |
 | حذف صفحات | تختار الصفحات من مصغّراتها لحذفها أو تدويرها | `الاسم-معدّل.pdf` |
@@ -23,25 +45,57 @@
 | من صور إلى PDF | JPG وPNG وHEIC وغيرها، كل صورة صفحة | `الاسم.pdf` |
 | من PDF إلى صور | صورة JPG لكل صفحة (100 / 150 / 300 dpi) | مجلد `الاسم-صور` |
 
-إذا كان الاسم موجوداً يضاف له رقم (`-2`)، فما ينكتب فوق ملف موجود.
+## التثبيت
+
+ما فيه نسخة جاهزة للتحميل حالياً، فالتطبيق يُبنى من المصدر. البناء أمر واحد ويأخذ حوالي دقيقة.
+
+### المتطلبات
+
+- macOS 14 أو أحدث.
+- Xcode (فيه مترجم Swift وبايثون النظام `/usr/bin/python3`).
+- مكتبة Pillow لبايثون النظام:
+
+```bash
+/usr/bin/python3 -m pip install --user pillow
+```
+
+- اختياري: [LibreOffice](https://www.libreoffice.org) المجاني، لأداتي التحويل من وإلى Word فقط. باقي الأدوات تشتغل بدونه.
+
+### البناء
+
+```bash
+git clone https://github.com/ammar-m/warraq.git
+```
+
+```bash
+cd warraq
+```
+
+```bash
+./build.sh
+```
+
+يطلع لك `Warraq.app` في نفس المجلد. انقله لمجلد التطبيقات إذا حبيت.
 
 ## الاستخدام
 
-افتح `أدوات PDF.app` ثم اختر الأداة واسحب ملفاتك، أو اسحب الملفات أول ثم اختر الأداة (الأدوات اللي ما تناسب نوع الملف تبهت). من شاشة النتيجة تقدر تظهر الملف في Finder أو تسحبه مباشرة لأي مكان.
+افتح التطبيق ثم اختر الأداة واسحب ملفاتك، أو اسحب الملفات أول ثم اختر الأداة (الأدوات اللي ما تناسب نوع الملف تبهت). من شاشة النتيجة تقدر تظهر الملف في Finder أو تسحبه مباشرة لأي مكان.
+
+إذا كان اسم الناتج موجوداً يضاف له رقم (`-2`).
 
 ## حدود لازم تعرفها
 
-- **التحويل من وإلى Word يحتاج LibreOffice** (مجاني) مثبّتاً على الجهاز. التطبيق يشغّله في الخلفية بدون نافذة.
+- **يحتاج بايثون النظام ومعه Pillow** على الجهاز اللي يشتغل عليه، لأن المحرك ببايثون وغير مضمّن كاملاً داخل التطبيق.
 - **PDF إلى Word** يطلّع النص قابلاً للتعديل لكن داخل مربعات نصية، والجداول والتنسيق المعقّد قد تتغيّر. الملفات الممسوحة ضوئياً (صور) ما يطلع منها نص.
 - **الضغط** يترك كما هو: صور CMYK، صور الأبيض والأسود (1-bit)، JPEG 2000، JBIG2، CCITT.
 - الملف المحمي بكلمة سر ما تشتغل عليه الأدوات.
-- التطبيق يعتمد على بايثون النظام (`/usr/bin/python3`) ومكتبة Pillow الموجودين على هذا الجهاز، فما يشتغل على ماك آخر إلا إذا كانا مثبّتين عليه.
-- يُبنى لمعالج الجهاز اللي تبني عليه، ويحتاج macOS 14 أو أحدث.
+- الواجهة بالعربية فقط حالياً.
 
-## مما يتكوّن
+## كيف يشتغل
 
 - **الواجهة** بـ Swift (SwiftUI): النافذة والشاشات والحركات ومصغّرات الصفحات، وكذلك تحويل PDF إلى صور (عبر PDFKit).
-- **المحرك** ببايثون: باقي الأدوات. الواجهة تشغّله في الخلفية وتقرأ منه التقدّم سطراً سطراً بصيغة JSON.
+- **المحرك** ببايثون ([pypdf](https://github.com/py-pdf/pypdf) و[Pillow](https://python-pillow.org)): باقي الأدوات. الواجهة تشغّله في الخلفية وتقرأ منه التقدّم سطراً سطراً بصيغة JSON.
+- **التحويل من وإلى Word** يشغّل LibreOffice بدون نافذة وبمجلد إعدادات مستقل، فما يتعارض مع نسخة مفتوحة عندك.
 
 | الملف | وظيفته |
 |---|---|
@@ -54,23 +108,13 @@
 | `src/pdf_pages.py` | الدمج والتقسيم وحذف/تدوير الصفحات |
 | `src/pdf_office.py` | التحويل عبر LibreOffice |
 | `src/pdf_images.py` | الصور إلى PDF |
-| `tools/make_icon.py` | يرسم أيقونة التطبيق |
-| `build.sh` | يبني `أدوات PDF.app` |
+| `tools/make_icon.py` | يرسم الشعار وأيقونة التطبيق |
+| `build.sh` | يبني `Warraq.app` |
 | `tests/` | فحص لكل جزء من المحرك |
 
-`أدوات PDF.app` ومجلد `vendor/` ناتجان عن البناء وغير محفوظين في git.
+## للمطوّرين
 
-## البناء بعد أي تعديل
-
-```bash
-./build.sh
-```
-
-يحتاج Xcode (لمترجم Swift) وبايثون النظام ومعه Pillow. أول مرة ينزّل pypdf إلى `vendor/` (حوالي 2 ميجا) ثم يضعها داخل التطبيق.
-
-## الفحص
-
-شغّل الفحوص واحداً بعد الآخر:
+بعد أي تعديل أعد البناء بـ `./build.sh`، ثم شغّل الفحوص:
 
 ```bash
 /usr/bin/python3 -B tests/test_compress.py
@@ -88,24 +132,52 @@
 /usr/bin/python3 -B tests/test_office.py
 ```
 
-صور لكل الشاشات (فاتح وداكن) بدون فتح التطبيق، لمراجعة التصميم بعد أي تعديل:
+صور لكل الشاشات (فاتح وداكن) بدون فتح التطبيق، لمراجعة التصميم:
 
 ```bash
-"./أدوات PDF.app/Contents/MacOS/PDFCompress" --snapshot /tmp/pdf-screens
+./Warraq.app/Contents/MacOS/Warraq --snapshot /tmp/warraq-screens
 ```
 
-## المحرك من الطرفية
+المحرك يشتغل لوحده من الطرفية كذلك:
 
 ```bash
 /usr/bin/python3 src/engine.py merge a.pdf b.pdf
 ```
 
 ```bash
-/usr/bin/python3 src/engine.py split --mode ranges --ranges "1-3,5" a.pdf
-```
-
-والضغط بمخرجات مقروءة:
-
-```bash
 /usr/bin/python3 src/pdf_compress.py --level medium a.pdf
 ```
+
+## المساهمة
+
+المساهمات مرحّب بها: افتح Issue لأي مشكلة أو اقتراح، أو أرسل Pull Request. أفكار مفتوحة لمن يحب يشارك:
+
+- تضمين بايثون داخل التطبيق حتى يشتغل على أي ماك بدون متطلبات، ثم نشر نسخة جاهزة للتحميل.
+- إعادة ترتيب الصفحات بالسحب.
+- حماية الملف بكلمة سر وإزالتها.
+- استخراج النص من الملفات الممسوحة ضوئياً (OCR).
+- واجهة إنجليزية.
+
+## الرخصة
+
+[MIT](LICENSE). استخدمه وعدّله ووزّعه بحرّية.
+
+---
+
+<a name="english"></a>
+
+## English
+
+**Warraq** (ورّاق, the old Arabic word for someone who works with paper and books) is a small offline PDF toolbox for macOS with a right-to-left Arabic interface. Nothing is uploaded anywhere, and the original file is never modified: every tool writes a new file next to it.
+
+**Tools:** compress (downscale and re-encode images, text stays text), merge, split (per page, every N pages, or typed ranges), delete or rotate pages from a thumbnail grid, Word/PowerPoint/Excel to PDF, PDF to Word, images to PDF, PDF to images.
+
+**Requirements:** macOS 14+, Xcode (for the Swift compiler and `/usr/bin/python3`), and Pillow for the system Python (`/usr/bin/python3 -m pip install --user pillow`). LibreOffice is optional and only needed for the two Word conversions.
+
+**Build:** clone the repository and run `./build.sh`; it produces `Warraq.app` in the project folder. There is no prebuilt download yet because the app still relies on the system Python.
+
+**How it works:** a SwiftUI front end runs a small Python engine (`src/engine.py`, built on pypdf and Pillow) as a subprocess and reads JSON progress lines from it. PDF to images is done natively with PDFKit, and the Word conversions run LibreOffice headless.
+
+**Known limits:** PDF to Word puts the text in text boxes and complex layouts may change; CMYK, 1-bit, JPEG 2000, JBIG2 and CCITT images are left untouched by the compressor; password-protected files are not supported; the interface is Arabic only for now.
+
+Contributions are welcome. Licensed under [MIT](LICENSE).

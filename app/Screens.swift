@@ -103,8 +103,8 @@ struct HomeScreen: View {
     var body: some View {
         VStack(spacing: 16) {
             Header(
-                title: "أدوات PDF",
-                subtitle: model.items.isEmpty ? "اختر الأداة، أو اسحب ملفاتك أول" : "اختر وش تسوي بالملفات",
+                title: "ورّاق",
+                subtitle: model.items.isEmpty ? "أدوات PDF على جهازك: اختر أداة أو اسحب ملفاتك" : "اختر وش تسوي بالملفات",
                 symbol: "doc.fill"
             )
             LazyVGrid(columns: columns, spacing: 10) {
