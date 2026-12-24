@@ -92,6 +92,8 @@ enum Snapshot {
         let compress = AppModel()
         compress.items = three
         compress.choose(.compress)
+        compress.compressTargetKB = 1024
+        compress.compressGray = true
 
         let merge = AppModel()
         merge.items = three

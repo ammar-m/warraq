@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Command-line entry the app runs. Every tool prints one JSON object per line.
 
-    engine.py compress --level medium a.pdf b.pdf
+    engine.py compress [--level light|medium|strong|extreme] [--gray] [--target-kb 1024] a.pdf b.pdf
     engine.py merge a.pdf b.pdf c.pdf
     engine.py split --mode each|every|ranges [--every 2] [--ranges "1-3,5"] a.pdf
     engine.py pages --keep "1,3r90,4" a.pdf
@@ -49,9 +49,7 @@ def main():
     parser = argparse.ArgumentParser(description="PDF tools engine")
     tools = parser.add_subparsers(dest="tool", required=True)
 
-    p = tools.add_parser("compress")
-    p.add_argument("--level", choices=sorted(pdf_compress.LEVELS), default="medium")
-    p.add_argument("files", nargs="+")
+    pdf_compress.add_arguments(tools.add_parser("compress"))
 
     p = tools.add_parser("merge")
     p.add_argument("files", nargs="+")
@@ -77,7 +75,7 @@ def main():
     signal.signal(signal.SIGTERM, _stop)
 
     if args.tool == "compress":
-        return pdf_compress.run_json(args.files, args.level)
+        return pdf_compress.run_json(args.files, args.level, args.gray, args.target_kb)
 
     try:
         if args.tool == "merge":

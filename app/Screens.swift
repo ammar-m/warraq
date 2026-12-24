@@ -353,12 +353,7 @@ struct SetupScreen: View {
                 switch model.tool {
                 case .compress:
                     FilesCard(model: model, ordered: false)
-                    OptionGroup(title: "قوة الضغط") {
-                        ChoiceCards(
-                            choices: Level.allCases.map(\.choice),
-                            selection: Binding(get: { model.level.rawValue }, set: { model.level = Level(rawValue: $0) ?? .medium })
-                        )
-                    }
+                    CompressOptions(model: model)
                 case .merge:
                     FilesCard(model: model, ordered: true)
                     Text("الملفات تندمج بالترتيب اللي فوق. استخدم الأسهم لتغييره.")
@@ -459,6 +454,74 @@ struct OptionGroup<Content: View>: View {
     }
 }
 
+/// Compression: a level, or a size to fit, plus optional grayscale.
+struct CompressOptions: View {
+    @ObservedObject var model: AppModel
+
+    private let targets: [(kb: Int?, label: String)] = [
+        (nil, "بدون"), (500, "500 ك.ب"), (1024, "1 م.ب"), (2048, "2 م.ب"), (5120, "5 م.ب"),
+    ]
+
+    var body: some View {
+        let fitting = model.compressTargetKB != nil
+        VStack(alignment: .leading, spacing: 10) {
+            Text(fitting ? "قوة الضغط: يختارها التطبيق حسب الحجم" : "قوة الضغط")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.subtle)
+            ChoiceCards(
+                choices: Level.allCases.map(\.choice),
+                selection: Binding(get: { model.level.rawValue }, set: { model.level = Level(rawValue: $0) ?? .medium }),
+                height: 104
+            )
+            .opacity(fitting ? 0.35 : 1)
+            .disabled(fitting)
+
+            HStack(spacing: 6) {
+                Text("أقصى حجم")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.subtle)
+                Spacer(minLength: 4)
+                ForEach(targets, id: \.label) { target in
+                    let selected = model.compressTargetKB == target.kb
+                    Button {
+                        withAnimation(Theme.quickSpring) { model.compressTargetKB = target.kb }
+                    } label: {
+                        Text(target.label)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(selected ? Color.white : Theme.text)
+                            .padding(.horizontal, 11)
+                            .frame(height: 30)
+                            .background(Capsule().fill(selected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.card)))
+                            .overlay(Capsule().strokeBorder(selected ? Color.clear : Theme.stroke))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("أقصى حجم " + target.label)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+
+            Toggle(isOn: $model.compressGray) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("حوّل الصور لرمادي")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                    Text("أصغر بكثير، ومناسب للمستندات والأوراق الممسوحة")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.subtle)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            .tint(Theme.accentA)
+            .padding(.horizontal, 14)
+            .frame(height: 50)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.stroke))
+        }
+    }
+}
+
 /// List of files with an "add more" area that fills the remaining height.
 struct FilesCard: View {
     @ObservedObject var model: AppModel
@@ -469,7 +532,7 @@ struct FilesCard: View {
 
     var body: some View {
         let count = model.items.count
-        let visibleRows = ordered ? 6 : 3
+        let visibleRows = ordered ? 6 : 2
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 0) {
@@ -890,6 +953,14 @@ struct CompressDoneScreen: View {
     @ObservedObject var model: AppModel
     @State private var shown = false
 
+    /// A file was compressed as far as possible but is still above the size asked for.
+    private var missedTarget: Bool {
+        model.items.contains { item in
+            if case .done = item.state { return model.notes[item.id] != nil }
+            return false
+        }
+    }
+
     private var savedFraction: Double {
         let totals = model.totals
         return totals.old > 0 ? Double(totals.old - totals.new) / Double(totals.old) : 0
@@ -902,7 +973,7 @@ struct CompressDoneScreen: View {
         VStack(spacing: 16) {
             Header(
                 title: anyOutput ? "تم الضغط" : "ما تغيّر شيء",
-                subtitle: anyOutput ? "الملفات الجديدة بجانب الأصلية" : summaryWhenNothing,
+                subtitle: anyOutput ? (missedTarget ? "بعض الملفات ما وصلت للحجم المطلوب" : "الملفات الجديدة بجانب الأصلية") : summaryWhenNothing,
                 symbol: model.tool.symbol
             ) { model.goHome() }
 
@@ -951,7 +1022,7 @@ struct CompressDoneScreen: View {
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
-                        ResultRow(item: item) {
+                        ResultRow(item: item, note: model.notes[item.id]) {
                             if case .done(let out, _, _, _, _) = item.state { model.reveal([out]) } else { model.reveal([item.url]) }
                         }
                         .opacity(shown ? 1 : 0)
@@ -1047,6 +1118,8 @@ struct FileCard<Detail: View, Trailing: View>: View {
 
 struct ResultRow: View {
     var item: PDFItem
+    /// Extra remark from the engine, e.g. that the size asked for was not reached.
+    var note: String?
     var reveal: () -> Void
 
     var body: some View {
@@ -1079,9 +1152,14 @@ struct ResultRow: View {
     @ViewBuilder private var detail: some View {
         switch item.state {
         case .done(_, let old, let new, _, _):
-            BeforeAfter(old: old, new: new)
+            HStack(spacing: 6) {
+                BeforeAfter(old: old, new: new)
+                if let note {
+                    Text("· " + note).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.warning).lineLimit(1)
+                }
+            }
         case .unchanged(let size, let noImages):
-            Text((noImages ? "ما فيه صور" : "صوره مضغوطة أصلاً") + " · " + sizeText(size))
+            Text((note ?? (noImages ? "ما فيه صور" : "صوره مضغوطة أصلاً")) + " · " + sizeText(size))
                 .font(.system(size: 11.5)).foregroundStyle(Theme.subtle)
         case .failed(let message):
             Text(arabicOrGeneric(message, fallback: "تعذّر ضغط هذا الملف"))

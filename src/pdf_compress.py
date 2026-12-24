@@ -10,6 +10,7 @@ Usage:
     python3 pdf_compress.py [--level light|medium|strong] file.pdf [more.pdf ...]
 """
 import argparse
+import collections
 import io
 import json
 import os
@@ -43,7 +44,10 @@ LEVELS = {
     "light": {"dpi": 200, "quality": 85, "label": "خفيف"},
     "medium": {"dpi": 150, "quality": 72, "label": "متوسط"},
     "strong": {"dpi": 100, "quality": 55, "label": "قوي"},
+    "extreme": {"dpi": 72, "quality": 40, "label": "أقصى"},
 }
+# (dpi, quality) steps tried, best quality first, when the user asks for a maximum file size.
+TARGET_LADDER = [(200, 85), (150, 75), (130, 68), (110, 60), (96, 52), (84, 45), (72, 38), (60, 32), (50, 26), (40, 20)]
 SUFFIX = "-مضغوط"
 MIN_GAIN = 0.90  # keep a new image only if it is under 90% of the old size
 MIN_BYTES = 4096  # images smaller than this are not worth touching
@@ -176,7 +180,7 @@ def set_stream(stream, data, filter_name, img, keep_colorspace):
             del stream[key]
 
 
-def recompress(stream, max_side, quality, lossless_only):
+def recompress(stream, max_side, quality, lossless_only, gray=False):
     """Try to shrink one image stream in place. Returns bytes saved (0 if left alone)."""
     old_size = len(stream._data)
     if old_size < MIN_BYTES:
@@ -191,12 +195,18 @@ def recompress(stream, max_side, quality, lossless_only):
     if not was_jpeg and old_size < FLAT_RATIO * img.width * img.height * len(img.getbands()):
         lossless_only = True
 
+    made_gray = False
+    if gray and img.mode == "RGB":
+        img = img.convert("L")  # one channel instead of three
+        keep_cs = False
+        made_gray = True
+
     longest = max(img.size)
     if longest > max_side:
         scale = max_side / float(longest)
         size = (max(1, int(round(img.width * scale))), max(1, int(round(img.height * scale))))
         img = img.resize(size, Image.LANCZOS)
-    elif lossless_only:
+    elif lossless_only and not made_gray:
         return 0
 
     candidates = []
@@ -264,13 +274,13 @@ def unique_output(path):
     return candidate
 
 
-def compress_pdf(path, level, progress=None):
-    """Returns (output_path or None, old_size, new_size, images_changed, images_total).
+Result = collections.namedtuple("Result", "out old new changed total reached")
+# out:     path of the new file, or None when nothing was written
+# reached: None in level mode; in size mode, whether the file is now at or under the size asked for
 
-    progress, if given, is called as progress(done, total) after every image.
-    """
-    cfg = LEVELS[level]
-    old_size = os.path.getsize(path)
+
+def _compress(path, dpi, quality, gray=False, progress=None):
+    """One compression pass, in memory. Returns (pdf bytes or None, images_changed, images_total)."""
     reader = PdfReader(path)
     if reader.is_encrypted:
         try:
@@ -299,14 +309,14 @@ def compress_pdf(path, level, progress=None):
     changed = 0
     for done, (idnum, obj) in enumerate(images.items(), 1):
         page_side = usage.get(idnum, longest_page)
-        max_side = max(64, int(page_side / 72.0 * cfg["dpi"]))
+        max_side = max(64, int(page_side / 72.0 * dpi))
         is_mask = idnum in soft_masks
         try:
             smask = resolve(obj.get("/SMask"))
             if (is_mask and "/Matte" in obj) or (smask is not None and "/Matte" in smask):
                 saved = 0
             else:
-                saved = recompress(obj, max_side, cfg["quality"], lossless_only=is_mask)
+                saved = recompress(obj, max_side, quality, lossless_only=is_mask, gray=gray and not is_mask)
             if saved > 0 and not is_mask:
                 changed += 1
         except Exception:
@@ -316,34 +326,95 @@ def compress_pdf(path, level, progress=None):
 
     total = len([i for i in images if i not in soft_masks])
     if changed == 0:
-        return None, old_size, old_size, 0, total
-
+        return None, 0, total
     try:
         writer.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
     except Exception:
         pass
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue(), changed, total
+
+
+def _fit_to_size(path, target_bytes, gray, progress):
+    """Find the best-quality step of TARGET_LADDER whose result fits in target_bytes.
+
+    Returns (pdf bytes or None, changed, total, reached). When no step fits, the
+    smallest result found is returned with reached=False.
+    """
+    max_passes = len(TARGET_LADDER).bit_length()
+    passes = [0]
+
+    def attempt(index):
+        offset = passes[0]
+        passes[0] += 1
+
+        def sub_progress(done, total):
+            progress(offset * total + done if done < total else (offset + 1) * total, max_passes * max(total, 1))
+
+        dpi, quality = TARGET_LADDER[index]
+        return _compress(path, dpi, quality, gray, sub_progress if progress else None)
+
+    low, high = 0, len(TARGET_LADDER) - 1
+    fits = smallest = None
+    total = 0
+    while low <= high:  # sizes shrink as the index grows, so a binary search finds the first that fits
+        middle = (low + high) // 2
+        data, changed, total = attempt(middle)
+        if data is not None and len(data) <= target_bytes:
+            fits = (data, changed, total)
+            high = middle - 1
+        else:
+            if data is not None and (smallest is None or len(data) < len(smallest[0])):
+                smallest = (data, changed, total)
+            low = middle + 1
+    if progress:
+        progress(max_passes * max(total, 1), max_passes * max(total, 1))
+    if fits:
+        return fits + (True,)
+    if smallest:
+        return smallest + (False,)
+    return None, 0, total, False
+
+
+def compress_pdf(path, level="medium", progress=None, gray=False, target_bytes=None):
+    """Write a smaller copy next to the file. Returns a Result.
+
+    With target_bytes the level is ignored: the best quality that fits that size is used.
+    progress, if given, is called as progress(done, total).
+    """
+    old_size = os.path.getsize(path)
+    if target_bytes is None:
+        cfg = LEVELS[level]
+        data, changed, total = _compress(path, cfg["dpi"], cfg["quality"], gray, progress)
+        reached = None
+    elif old_size <= target_bytes:
+        return Result(None, old_size, old_size, 0, 0, True)  # already small enough: nothing to do
+    else:
+        data, changed, total, reached = _fit_to_size(path, target_bytes, gray, progress)
+
+    if data is None or len(data) >= old_size * 0.98:
+        return Result(None, old_size, old_size, 0, total, reached)
     out_path = unique_output(path)
     part_path = out_path + ".part"  # never leave a half-written PDF under the final name
     try:
         with open(part_path, "wb") as fh:
-            writer.write(fh)
-        new_size = os.path.getsize(part_path)
-        if new_size >= old_size * 0.98:
-            return None, old_size, old_size, 0, total
+            fh.write(data)
         os.replace(part_path, out_path)
     finally:
         if os.path.exists(part_path):
             os.remove(part_path)
-    return out_path, old_size, new_size, changed, total
+    return Result(out_path, old_size, len(data), changed, total, reached)
 
 
-def run_json(files, level):
+def run_json(files, level, gray=False, target_kb=None):
     """Machine-readable mode for the app: one JSON object per line on stdout."""
 
     def emit(**event):
         sys.stdout.write(json.dumps(event) + "\n")
         sys.stdout.flush()
 
+    target = target_kb * 1024 if target_kb else None
     for index, path in enumerate(files):
         emit(event="start", index=index)
         last = [0.0]
@@ -355,36 +426,47 @@ def run_json(files, level):
                 emit(event="progress", index=index, done=done, total=total)
 
         try:
-            out, old, new, changed, total = compress_pdf(path, level, progress)
+            result = compress_pdf(path, level, progress, gray=gray, target_bytes=target)
         except Exception as exc:
             emit(event="error", index=index, message=str(exc) or exc.__class__.__name__)
             continue
-        if out is None:
-            emit(event="unchanged", index=index, size=old, reason="no_images" if total == 0 else "already_small")
+        if result.out is None:
+            if target and result.reached and result.total == 0:
+                reason = "under_target"
+            else:
+                reason = "no_images" if result.total == 0 else "already_small"
+            emit(event="unchanged", index=index, size=result.old, reason=reason)
         else:
-            emit(event="done", index=index, out=out, old=old, new=new, changed=changed, total=total)
+            emit(event="done", index=index, out=result.out, old=result.old, new=result.new,
+                 changed=result.changed, total=result.total, reached=result.reached)
     return 0
 
 
-def run_text(files, level):
+def run_text(files, level, gray=False, target_kb=None):
+    target = target_kb * 1024 if target_kb else None
     failures = 0
     lines = []
     for path in files:
         name = os.path.basename(path)
         try:
-            out, old, new, changed, total = compress_pdf(path, level)
+            result = compress_pdf(path, level, gray=gray, target_bytes=target)
         except Exception as exc:  # report and continue with the next file
             failures += 1
             lines.append("✗ %s\n   تعذّر الضغط: %s" % (name, exc))
             continue
-        if out is None:
-            why = "ما فيه صور" if total == 0 else "صوره مضغوطة أصلاً"
-            lines.append("• %s\n   ما تغيّر (%s) — الحجم %s" % (name, why, human(old)))
+        if result.out is None:
+            if target and result.reached:
+                why = "أصغر من الحجم المطلوب أصلاً"
+            else:
+                why = "ما فيه صور" if result.total == 0 else "صوره مضغوطة أصلاً"
+            lines.append("• %s\n   ما تغيّر (%s) — الحجم %s" % (name, why, human(result.old)))
         else:
-            saved = 100.0 * (old - new) / old
+            saved = 100.0 * (result.old - result.new) / result.old
+            note = "\n   ما وصل للحجم المطلوب، وهذا أصغر ما يمكن" if result.reached is False else ""
             lines.append(
-                "✓ %s\n   %s ← %s (أصغر بـ %d٪) — ضُغطت %d من %d من الصور\n   الملف الجديد: %s"
-                % (name, human(old), human(new), round(saved), changed, total, os.path.basename(out))
+                "✓ %s\n   %s ← %s (أصغر بـ %d٪) — ضُغطت %d من %d من الصور%s\n   الملف الجديد: %s"
+                % (name, human(result.old), human(result.new), round(saved), result.changed, result.total,
+                   note, os.path.basename(result.out))
             )
     print("\n\n".join(lines))
     return 1 if failures == len(files) else 0
@@ -394,14 +476,22 @@ def _stop(signum, frame):
     raise SystemExit(143)  # unwinds through the finally blocks so no .part file is left
 
 
+def add_arguments(parser):
+    """Options shared by this script and engine.py's "compress" command."""
+    parser.add_argument("--level", choices=list(LEVELS), default="medium")
+    parser.add_argument("--gray", action="store_true", help="convert colour images to grayscale")
+    parser.add_argument("--target-kb", type=int, default=None,
+                        help="maximum size per file in KB; picks the best quality that fits (overrides --level)")
+    parser.add_argument("files", nargs="+")
+
+
 def main():
     parser = argparse.ArgumentParser(description="ضغط الصور داخل ملفات PDF")
-    parser.add_argument("--level", choices=sorted(LEVELS), default="medium")
     parser.add_argument("--json", action="store_true", help="print progress as JSON lines (used by the app)")
-    parser.add_argument("files", nargs="+")
+    add_arguments(parser)
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, _stop)
-    return (run_json if args.json else run_text)(args.files, args.level)
+    return (run_json if args.json else run_text)(args.files, args.level, args.gray, args.target_kb)
 
 
 if __name__ == "__main__":

@@ -124,8 +124,9 @@ def main():
         make_sample(sample)
         previous = os.path.getsize(sample)
         print("sample: %s" % pdf_compress.human(previous))
-        for level in ("light", "medium", "strong"):
-            out, old, new, changed, total = pdf_compress.compress_pdf(sample, level)
+        for level in ("light", "medium", "strong", "extreme"):
+            out, old, new, changed, total, reached = pdf_compress.compress_pdf(sample, level)
+            assert reached is None
             assert out is not None, "%s: nothing was compressed" % level
             assert new < previous, "%s: not smaller than the lighter level" % level
             assert changed >= 3 and total == 4, "%s: changed %d of %d" % (level, changed, total)
@@ -140,9 +141,41 @@ def main():
 
         untouched = os.path.join(work, "again.pdf")
         shutil.copy(out, untouched)
-        result = pdf_compress.compress_pdf(untouched, "strong")
-        assert result[0] is None, "an already-compressed file should be left alone"
+        result = pdf_compress.compress_pdf(untouched, "extreme")
+        assert result.out is None, "an already-compressed file should be left alone"
         print("recompress ok: already-small file left alone")
+
+        # grayscale: colour images become one-channel and the file gets smaller still
+        colour = pdf_compress.compress_pdf(sample, "medium")
+        gray = pdf_compress.compress_pdf(sample, "medium", gray=True)
+        assert gray.new < colour.new, (gray.new, colour.new)
+        spaces = [
+            xobj.get_object()["/ColorSpace"]
+            for page in PdfReader(gray.out).pages
+            for xobj in page["/Resources"]["/XObject"].values()
+        ]
+        assert all(space == "/DeviceGray" for space in spaces), spaces
+        assert TEXT in PdfReader(gray.out).pages[0].extract_text()
+        print("gray   ok: %s (colour was %s)" % (pdf_compress.human(gray.new), pdf_compress.human(colour.new)))
+
+        # target size: the best quality that fits, not simply the smallest
+        target = 1500 * 1024
+        fitted = pdf_compress.compress_pdf(sample, target_bytes=target)
+        assert fitted.reached is True and fitted.new <= target, fitted
+        assert fitted.new > 0.45 * target, "over-compressed: %d for a %d target" % (fitted.new, target)
+        assert len(PdfReader(fitted.out).pages) == 3
+        print("target ok: asked 1.5 MB, got %s" % pdf_compress.human(fitted.new))
+
+        # a size that cannot be reached: still writes the smallest result and says so
+        missed = pdf_compress.compress_pdf(sample, target_bytes=20 * 1024)
+        assert missed.reached is False and missed.out is not None and missed.new > 20 * 1024
+        assert missed.new < fitted.new
+        print("target ok: 20 KB is impossible, smallest was %s" % pdf_compress.human(missed.new))
+
+        # already under the size asked for: nothing is written
+        small = pdf_compress.compress_pdf(sample, target_bytes=100 * 1024 * 1024)
+        assert small.out is None and small.reached is True
+        assert not [n for n in os.listdir(work) if n.endswith(".part")]
         print("ALL PASSED")
     finally:
         shutil.rmtree(work, ignore_errors=True)

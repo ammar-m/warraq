@@ -38,7 +38,7 @@
 
 | الأداة | وش تسوي | الناتج |
 |---|---|---|
-| ضغط | تصغّر الصور داخل الملف، بثلاث قوى (200 / 150 / 100 dpi). النص يبقى نصاً | `الاسم-مضغوط.pdf` |
+| ضغط | تصغّر الصور داخل الملف بأربع قوى (200 / 150 / 100 / 72 dpi)، أو تحدد **أقصى حجم** (مثل 1 م.ب) والتطبيق يختار أفضل جودة توصل له. فيه خيار تحويل الصور لرمادي. النص يبقى نصاً | `الاسم-مضغوط.pdf` |
 | دمج | تجمع عدة ملفات بالترتيب اللي تختاره | `الاسم-مدموج.pdf` |
 | تقسيم | كل صفحة ملف، أو كل عدة صفحات، أو نطاقات تكتبها مثل `1-3, 5, 8-10` | مجلد `الاسم-تقسيم` |
 | حذف صفحات | تختار الصفحات من مصغّراتها لحذفها أو تدويرها | `الاسم-معدّل.pdf` |
@@ -90,6 +90,7 @@ cd warraq
 - **يحتاج بايثون النظام ومعه Pillow** على الجهاز اللي يشتغل عليه، لأن المحرك ببايثون وغير مضمّن كاملاً داخل التطبيق.
 - **PDF إلى Word** يطلّع النص قابلاً للتعديل لكن داخل مربعات نصية، والجداول والتنسيق المعقّد قد تتغيّر. الملفات الممسوحة ضوئياً (صور) ما يطلع منها نص.
 - **الضغط** يترك كما هو: صور CMYK، صور الأبيض والأسود (1-bit)، JPEG 2000، JBIG2، CCITT.
+- **أقصى حجم** قد لا يتحقق إذا كان الملف كثير الصفحات أو أغلبه نصوص وخطوط. وقتها يحفظ التطبيق أصغر نسخة وصل لها ويقول لك.
 - الملف المحمي بكلمة سر ما تشتغل عليه الأدوات.
 - الواجهة بالعربية فقط حالياً.
 
@@ -150,6 +151,10 @@ cd warraq
 /usr/bin/python3 src/pdf_compress.py --level medium a.pdf
 ```
 
+```bash
+/usr/bin/python3 src/pdf_compress.py --target-kb 1024 --gray a.pdf
+```
+
 ## المساهمة
 
 المساهمات مرحّب بها: افتح Issue لأي مشكلة أو اقتراح، أو أرسل Pull Request. أفكار مفتوحة لمن يحب يشارك:
@@ -172,7 +177,7 @@ cd warraq
 
 **Warraq** (ورّاق, the old Arabic word for someone who works with paper and books) is a small offline PDF toolbox for macOS with a right-to-left Arabic interface. Nothing is uploaded anywhere, and the original file is never modified: every tool writes a new file next to it.
 
-**Tools:** compress (downscale and re-encode images, text stays text), merge, split (per page, every N pages, or typed ranges), delete or rotate pages from a thumbnail grid, Word/PowerPoint/Excel to PDF, PDF to Word, images to PDF, PDF to images.
+**Tools:** compress (downscale and re-encode images at four levels, or fit a maximum file size by picking the best quality that fits, with optional grayscale; text stays text), merge, split (per page, every N pages, or typed ranges), delete or rotate pages from a thumbnail grid, Word/PowerPoint/Excel to PDF, PDF to Word, images to PDF, PDF to images.
 
 **Requirements:** macOS 14+, Xcode (for the Swift compiler and `/usr/bin/python3`), and Pillow for the system Python (`/usr/bin/python3 -m pip install --user pillow`). LibreOffice is optional and only needed for the two Word conversions.
 

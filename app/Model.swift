@@ -117,15 +117,16 @@ let libreOfficeInstalled: Bool = [
 ].contains { FileManager.default.fileExists(atPath: $0) }
 
 enum Level: String, CaseIterable, Identifiable {
-    case light, medium, strong
+    case light, medium, strong, extreme
 
     var id: String { rawValue }
 
     var choice: Choice {
         switch self {
         case .light: return Choice(id: rawValue, symbol: "dial.low", title: "خفيف", subtitle: "للطباعة", detail: "200 dpi")
-        case .medium: return Choice(id: rawValue, symbol: "dial.medium", title: "متوسط", subtitle: "للإرسال والعرض", detail: "150 dpi")
-        case .strong: return Choice(id: rawValue, symbol: "dial.high", title: "قوي", subtitle: "أصغر حجم", detail: "100 dpi")
+        case .medium: return Choice(id: rawValue, symbol: "dial.medium", title: "متوسط", subtitle: "للإرسال", detail: "150 dpi")
+        case .strong: return Choice(id: rawValue, symbol: "dial.high", title: "قوي", subtitle: "حجم صغير", detail: "100 dpi")
+        case .extreme: return Choice(id: rawValue, symbol: "arrow.down.to.line", title: "أقصى", subtitle: "أصغر حجم", detail: "72 dpi")
         }
     }
 }
@@ -230,6 +231,12 @@ final class AppModel: ObservableObject, @unchecked Sendable {
 
     // Options
     @Published var level: Level = .medium
+    /// Convert colour images to grayscale while compressing.
+    @Published var compressGray = false
+    /// Maximum size per file in KB; when set, the engine picks the quality itself and `level` is ignored.
+    @Published var compressTargetKB: Int?
+    /// Extra line shown under a compressed file (for example "did not reach the size asked for").
+    @Published var notes: [UUID: String] = [:]
     @Published var splitMode: SplitMode = .each
     @Published var splitEvery = 2
     @Published var splitRanges = ""
@@ -276,6 +283,9 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         switch tool {
         case .compress:
             guard let item = currentItem else { return "" }
+            if compressTargetKB != nil, case .working = item.state {
+                return (items.count > 1 ? "ملف \((items.firstIndex(of: item) ?? 0) + 1) من \(items.count) · " : "") + "يدوّر على أفضل جودة للحجم المطلوب"
+            }
             let position = items.count > 1 ? "ملف \((items.firstIndex(of: item) ?? 0) + 1) من \(items.count) · " : ""
             if case .working(let done, let total) = item.state, total > 0 {
                 return position + "صورة \(min(done + 1, total)) من \(total)"
@@ -425,6 +435,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         jobFolder = nil
         jobError = nil
         jobFailed = []
+        notes = [:]
     }
 
     private func resetStates() {
@@ -594,7 +605,10 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         var arguments = ["-B", "-W", "ignore", script.path]
         switch tool {
         case .compress:
-            arguments += ["compress", "--level", level.rawValue] + items.map(\.url.path)
+            arguments += ["compress", "--level", level.rawValue]
+            if compressGray { arguments.append("--gray") }
+            if let target = compressTargetKB { arguments += ["--target-kb", "\(target)"] }
+            arguments += items.map(\.url.path)
         case .merge:
             arguments += ["merge"] + items.map(\.url.path)
         case .split:
@@ -806,8 +820,10 @@ final class AppModel: ObservableObject, @unchecked Sendable {
                 out: URL(fileURLWithPath: event["out"] as? String ?? ""),
                 old: int64("old"), new: int64("new"), changed: int("changed"), total: int("total")
             )
+            if (event["reached"] as? Bool) == false { notes[items[index].id] = "ما وصل للحجم المطلوب" }
         case "unchanged":
             state = .unchanged(size: int64("size"), noImages: (event["reason"] as? String) == "no_images")
+            if (event["reason"] as? String) == "under_target" { notes[items[index].id] = "أصغر من الحجم المطلوب أصلاً" }
         case "error":
             state = .failed(event["message"] as? String ?? "")
         default:
