@@ -7,3 +7,5 @@ vendor/
 __pycache__/
 *.pyc
 .DS_Store
+# Disk images made by tools/make_dmg.sh (published as release downloads, not in git)
+*.dmg

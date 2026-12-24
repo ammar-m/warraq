@@ -31,7 +31,7 @@
 - **خصوصية:** ملفاتك ما تطلع من جهازك. التطبيق ما يتصل بالإنترنت أبداً.
 - **عربي أولاً:** واجهة من اليمين لليسار، وتعامل صحيح مع أسماء الملفات والنصوص العربية.
 - **آمن على ملفاتك:** الملف الأصلي ما ينلمس. كل أداة تكتب ملفاً جديداً بجانبه، وما تكتب فوق ملف موجود.
-- **خفيف:** حجم التطبيق أقل من 4 ميجا.
+- **خفيف:** ملف التحميل 12 ميجا فقط.
 - **مجاني ومفتوح المصدر** برخصة MIT.
 
 ## الأدوات
@@ -49,21 +49,25 @@
 
 ## التثبيت
 
-ما فيه نسخة جاهزة للتحميل حالياً، فالتطبيق يُبنى من المصدر. البناء أمر واحد ويأخذ حوالي دقيقة.
+فيه طريقتان. الأولى للاستخدام العادي، والثانية لمن يبغى يبني من المصدر.
 
-### المتطلبات
+### 1. النسخة الجاهزة (DMG)
 
-- macOS 14 أو أحدث.
-- Xcode (فيه مترجم Swift وبايثون النظام `/usr/bin/python3`).
-- مكتبة Pillow لبايثون النظام:
+للماكات بمعالج Apple Silicon (M1 وما بعده) ونظام macOS 14 أو أحدث. فيها كل شيء، وما تحتاج بايثون ولا Xcode.
+
+1. نزّل `Warraq-…-arm64.dmg` من [صفحة الإصدارات](https://github.com/ammar-m/warraq/releases/latest) (حوالي 12 ميجا).
+2. افتحه واسحب `Warraq` إلى مجلد التطبيقات.
+3. التطبيق غير موقّع بحساب مطوّر أبل، فالماك يمنع فتحه أول مرة. اسمح له بهذا الأمر في الطرفية (مرة واحدة فقط):
 
 ```bash
-/usr/bin/python3 -m pip install --user pillow
+xattr -dr com.apple.quarantine /Applications/Warraq.app
 ```
 
-- اختياري: [LibreOffice](https://www.libreoffice.org) المجاني، لأداتي التحويل من وإلى Word فقط. باقي الأدوات تشتغل بدونه.
+بعدها يفتح مثل أي تطبيق. الأمر يشيل علامة «منزّل من الإنترنت» عن التطبيق فقط، وما يغيّر شيئاً في إعدادات الأمان عندك.
 
-### البناء
+### 2. البناء من المصدر
+
+يحتاج Xcode (فيه مترجم Swift). البناء أمر واحد ويأخذ حوالي دقيقة.
 
 ```bash
 git clone https://github.com/ammar-m/warraq.git
@@ -73,11 +77,29 @@ git clone https://github.com/ammar-m/warraq.git
 cd warraq
 ```
 
+ثم اختر واحداً من الاثنين:
+
+**نسخة مستقلة** (37 ميجا): تنزّل بايثون خاصاً بالتطبيق وتضعه داخله، فيشتغل على أي ماك Apple Silicon:
+
+```bash
+./build.sh --standalone
+```
+
+**نسخة صغيرة** (4 ميجا): تستخدم بايثون الموجود على جهازك، فتحتاج مكتبة Pillow (`/usr/bin/python3 -m pip install --user pillow`) وتشتغل على جهازك فقط:
+
 ```bash
 ./build.sh
 ```
 
-يطلع لك `Warraq.app` في نفس المجلد. انقله لمجلد التطبيقات إذا حبيت.
+في الحالتين يطلع لك `Warraq.app` في نفس المجلد. ولو حبيت تسوي ملف DMG من النسخة المستقلة:
+
+```bash
+./tools/make_dmg.sh
+```
+
+### إضافة اختيارية
+
+[LibreOffice](https://www.libreoffice.org) المجاني، لأداتي التحويل من وإلى Word فقط. باقي الأدوات الست تشتغل بدونه.
 
 ## الاستخدام
 
@@ -87,7 +109,9 @@ cd warraq
 
 ## حدود لازم تعرفها
 
-- **يحتاج بايثون النظام ومعه Pillow** على الجهاز اللي يشتغل عليه، لأن المحرك ببايثون وغير مضمّن كاملاً داخل التطبيق.
+- **النسخة الجاهزة لمعالجات Apple Silicon فقط** حالياً. على ماك Intel ابنِ النسخة الصغيرة من المصدر.
+- **غير موقّع من أبل:** لذلك يحتاج أمر السماح مرة واحدة بعد التحميل (مذكور في التثبيت).
+- **أداتا Word تحتاجان LibreOffice** مثبّتاً، لأن حجمه كبير وما ينحط داخل التطبيق.
 - **PDF إلى Word** يطلّع النص قابلاً للتعديل لكن داخل مربعات نصية، والجداول والتنسيق المعقّد قد تتغيّر. الملفات الممسوحة ضوئياً (صور) ما يطلع منها نص.
 - **الضغط** يترك كما هو: صور CMYK، صور الأبيض والأسود (1-bit)، JPEG 2000، JBIG2، CCITT.
 - **أقصى حجم** قد لا يتحقق إذا كان الملف كثير الصفحات أو أغلبه نصوص وخطوط. وقتها يحفظ التطبيق أصغر نسخة وصل لها ويقول لك.
@@ -98,6 +122,7 @@ cd warraq
 
 - **الواجهة** بـ Swift (SwiftUI): النافذة والشاشات والحركات ومصغّرات الصفحات، وكذلك تحويل PDF إلى صور (عبر PDFKit).
 - **المحرك** ببايثون ([pypdf](https://github.com/py-pdf/pypdf) و[Pillow](https://python-pillow.org)): باقي الأدوات. الواجهة تشغّله في الخلفية وتقرأ منه التقدّم سطراً سطراً بصيغة JSON.
+- **بايثون المضمّن** في النسخة المستقلة يأتي من [python-build-standalone](https://github.com/astral-sh/python-build-standalone)، ويُتحقق من بصمته (SHA-256) قبل استخدامه، ثم يُحذف منه كل ما لا يحتاجه المحرك فينزل من 77 إلى 35 ميجا.
 - **التحويل من وإلى Word** يشغّل LibreOffice بدون نافذة وبمجلد إعدادات مستقل، فما يتعارض مع نسخة مفتوحة عندك.
 
 | الملف | وظيفته |
@@ -112,7 +137,10 @@ cd warraq
 | `src/pdf_office.py` | التحويل عبر LibreOffice |
 | `src/pdf_images.py` | الصور إلى PDF |
 | `tools/make_icon.py` | يرسم الشعار وأيقونة التطبيق |
-| `build.sh` | يبني `Warraq.app` |
+| `tools/bundle_python.sh` | ينزّل بايثون الخاص ويتحقق منه ويثبّت فيه المكتبات |
+| `tools/prune_python.py` | يحذف من بايثون المضمّن ما لا يحتاجه المحرك |
+| `tools/make_dmg.sh` | يصنع ملف DMG من النسخة المستقلة |
+| `build.sh` | يبني `Warraq.app` (صغيراً، أو مستقلاً بـ `--standalone`) |
 | `tests/` | فحص لكل جزء من المحرك |
 
 ## للمطوّرين
@@ -133,6 +161,12 @@ cd warraq
 
 ```bash
 /usr/bin/python3 -B tests/test_office.py
+```
+
+للتأكد من أي بايثون يستخدمه التطبيق وأن مكتباته تشتغل:
+
+```bash
+./Warraq.app/Contents/MacOS/Warraq --engine-info
 ```
 
 صور لكل الشاشات (فاتح وداكن) بدون فتح التطبيق، لمراجعة التصميم:
@@ -159,7 +193,8 @@ cd warraq
 
 المساهمات مرحّب بها: افتح Issue لأي مشكلة أو اقتراح، أو أرسل Pull Request. أفكار مفتوحة لمن يحب يشارك:
 
-- تضمين بايثون داخل التطبيق حتى يشتغل على أي ماك بدون متطلبات، ثم نشر نسخة جاهزة للتحميل.
+- نسخة جاهزة لماكات Intel (سكربت التضمين يدعم Apple Silicon فقط حالياً).
+- توقيع التطبيق وتوثيقه عند أبل حتى يفتح بدون أمر السماح.
 - إعادة ترتيب الصفحات بالسحب.
 - حماية الملف بكلمة سر وإزالتها.
 - استخراج النص من الملفات الممسوحة ضوئياً (OCR).
@@ -179,9 +214,9 @@ cd warraq
 
 **Tools:** compress (downscale and re-encode images at four levels, or fit a maximum file size by picking the best quality that fits, with optional grayscale; text stays text), merge, split (per page, every N pages, or typed ranges), delete or rotate pages from a thumbnail grid, Word/PowerPoint/Excel to PDF, PDF to Word, images to PDF, PDF to images.
 
-**Requirements:** macOS 14+, Xcode (for the Swift compiler and `/usr/bin/python3`), and Pillow for the system Python (`/usr/bin/python3 -m pip install --user pillow`). LibreOffice is optional and only needed for the two Word conversions.
+**Install:** download the DMG from the [releases page](https://github.com/ammar-m/warraq/releases/latest) (Apple Silicon, macOS 14+, about 12 MB) and drag Warraq to Applications. It carries its own Python, so nothing else is required. The app is not signed with an Apple developer account, so allow it once with `xattr -dr com.apple.quarantine /Applications/Warraq.app`. LibreOffice is optional and only needed for the two Word conversions.
 
-**Build:** clone the repository and run `./build.sh`; it produces `Warraq.app` in the project folder. There is no prebuilt download yet because the app still relies on the system Python.
+**Build from source:** needs Xcode. `./build.sh --standalone` downloads a checksum-verified private Python, prunes it and packs it into the app (37 MB, runs on any Apple Silicon Mac); `./tools/make_dmg.sh` then makes the disk image. Plain `./build.sh` makes a 4 MB app that uses the system Python and needs Pillow installed for it.
 
 **How it works:** a SwiftUI front end runs a small Python engine (`src/engine.py`, built on pypdf and Pillow) as a subprocess and reads JSON progress lines from it. PDF to images is done natively with PDFKit, and the Word conversions run LibreOffice headless.
 

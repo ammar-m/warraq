@@ -111,6 +111,29 @@ enum Tool: String, CaseIterable, Identifiable {
     }
 }
 
+/// The Python that runs the engine: the one packed inside the app when there is one
+/// (standalone build), otherwise the system's.
+let enginePython: (url: URL, bundled: Bool) = {
+    if let packed = Bundle.main.resourceURL?.appendingPathComponent("python/bin/python3"),
+       FileManager.default.isExecutableFile(atPath: packed.path) {
+        return (packed, true)
+    }
+    return (URL(fileURLWithPath: "/usr/bin/python3"), false)
+}()
+
+/// Environment for the engine. The packed Python must not pick up packages from the user's account.
+func engineEnvironment() -> [String: String] {
+    var environment = ProcessInfo.processInfo.environment
+    environment["PYTHONIOENCODING"] = "utf-8"
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    if enginePython.bundled {
+        environment["PYTHONNOUSERSITE"] = "1"
+        environment.removeValue(forKey: "PYTHONPATH")
+        environment.removeValue(forKey: "PYTHONHOME")
+    }
+    return environment
+}
+
 let libreOfficeInstalled: Bool = [
     "/Applications/LibreOffice.app/Contents/MacOS/soffice",
     NSHomeDirectory() + "/Applications/LibreOffice.app/Contents/MacOS/soffice",
@@ -633,11 +656,9 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         }
 
         let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        task.executableURL = enginePython.url
         task.arguments = arguments
-        var environment = ProcessInfo.processInfo.environment
-        environment["PYTHONIOENCODING"] = "utf-8"
-        task.environment = environment
+        task.environment = engineEnvironment()
         let output = Pipe(), errors = Pipe()
         task.standardOutput = output
         task.standardError = errors

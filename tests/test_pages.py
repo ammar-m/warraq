@@ -97,13 +97,13 @@ def main():
 
         # the command line the app uses
         out = subprocess.run(
-            ["/usr/bin/python3", "-B", "-W", "ignore", os.path.join(ROOT, "src", "engine.py"), "merge", a, b],
+            [sys.executable, "-B", "-W", "ignore", os.path.join(ROOT, "src", "engine.py"), "merge", a, b],
             capture_output=True, text=True, check=True,
         ).stdout
         events = [json.loads(line) for line in out.splitlines()]
         assert events[-1]["event"] == "result" and len(texts(events[-1]["outputs"][0])) == 7, events
         out = subprocess.run(
-            ["/usr/bin/python3", "-B", "-W", "ignore", os.path.join(ROOT, "src", "engine.py"), "split", "--mode", "ranges", "--ranges", "7", a],
+            [sys.executable, "-B", "-W", "ignore", os.path.join(ROOT, "src", "engine.py"), "split", "--mode", "ranges", "--ranges", "7", a],
             capture_output=True, text=True, check=True,
         ).stdout
         assert json.loads(out.splitlines()[-1])["event"] == "error"

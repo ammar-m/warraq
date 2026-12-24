@@ -9,6 +9,10 @@ enum Entry {
             Snapshot.run(into: CommandLine.arguments[flag + 1])
             return
         }
+        // Developer tool: `Warraq --engine-info` reports which Python the engine will run on.
+        if CommandLine.arguments.contains("--engine-info") {
+            exit(EngineInfo.run())
+        }
         WarraqApp.main()
     }
 }
@@ -42,6 +46,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         AppModel.shared.cancel()
+    }
+}
+
+// MARK: - Engine check
+
+enum EngineInfo {
+    /// Prints the interpreter and library versions; returns 0 when the engine can run.
+    static func run() -> Int32 {
+        print("python: \(enginePython.url.path) (\(enginePython.bundled ? "packed inside the app" : "system"))")
+        guard let script = Bundle.main.url(forResource: "pdf_compress", withExtension: "py") else {
+            print("engine: missing")
+            return 1
+        }
+        let check = "import sys; sys.path.insert(0, sys.argv[1]); import pdf_compress, PIL, pypdf; "
+            + "print('versions: python', sys.version.split()[0], '| Pillow', PIL.__version__, '| pypdf', pypdf.__version__)"
+        let task = Process()
+        task.executableURL = enginePython.url
+        task.arguments = ["-B", "-c", check, script.deletingLastPathComponent().path]
+        task.environment = engineEnvironment()
+        do {
+            try task.run()
+        } catch {
+            print("engine: cannot start Python (\(error.localizedDescription))")
+            return 1
+        }
+        task.waitUntilExit()
+        print(task.terminationStatus == 0 ? "engine: ok" : "engine: FAILED")
+        return task.terminationStatus
     }
 }
 
